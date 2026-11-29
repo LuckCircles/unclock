@@ -243,7 +243,11 @@ class UnlockMusicConverter(QObject):
                 f"未找到{self._engine} 可执行文件，请在配置界面设置路径。（{exc}）"
             )
             signalBus.log_emitted.emit(msg, "error")
-            signalBus.toast_requested.emit(msg, "error")
+            # InfoBar 宽度有限：弹窗只给短提示，完整路径仍保留在日志中
+            toast = translate_ui("未找到 %1，请在设置页指定路径").replace(
+                "%1", self._engine
+            )
+            signalBus.toast_requested.emit(toast, "error")
             signalBus.conversion_finished.emit(-1)
             logger.error(f"解密启动失败: {exc}")
             return "", "", "", ""

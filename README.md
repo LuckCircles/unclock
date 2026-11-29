@@ -136,7 +136,7 @@ unclock/
 │   │   ├── rust_decrypt.py         #   um-cli-rs 官方流程：子命令映射 / -I 探测 / 密钥解析 / 落盘
 │   │   └── converter.py            #   UnlockMusicConverter：双引擎批量队列 + QProcess + 超时 + 事件广播
 │   └── view/                      # 界面层（仅 MainWindow 持有 service 实例）
-│       ├── main_window.py          #   MSFluentWindow 主窗口 + SystemThemeListener 系统主题跟随
+│       ├── main_window.py          #   FluentWindowBase 主窗口（无返回键）+ SystemThemeListener 系统主题跟随
 │       ├── home_interface.py       #   首页（banner + 工具检测 + 路径卡片 + 启动按钮）
 │       ├── task_interface.py       #   任务管理（状态排序、拖入/右键/状态联动）
 │       ├── decrypted_interface.py  #   已解密（懒加载网格 + 封面/标签探测可见优先调度 + 归类 + 搜索 + 右键）

@@ -140,6 +140,10 @@
             <translation>未设置</translation>
         </message>
         <message>
+            <source>No path selected</source>
+            <translation>未选择路径</translation>
+        </message>
+        <message>
             <source>Home</source>
             <translation>主界面</translation>
         </message>
@@ -296,6 +300,10 @@
             <translation>输出目录暂无已解密文件</translation>
         </message>
         <message>
+            <source>No decrypted files yet. Click Refresh list, or set the output folder in Settings</source>
+            <translation>暂无已解密文件，点击“刷新列表”，或到配置界面设置输出目录</translation>
+        </message>
+        <message>
             <source>Output folder scan failed; previous list kept</source>
             <translation>输出目录扫描失败：保留上次列表</translation>
         </message>
@@ -314,6 +322,10 @@
         <message>
             <source>Output folder scan failed: %1</source>
             <translation>输出目录扫描失败: %1</translation>
+        </message>
+        <message>
+            <source>Scanned output folder: %1 music file(s) found</source>
+            <translation>已扫描输出目录，发现 %1 个音乐文件</translation>
         </message>
         <message>
             <source>Decrypted %1</source>
@@ -384,6 +396,10 @@
             <translation>共 %1 个文件</translation>
         </message>
         <message>
+            <source>Scanned input folder: %1 encrypted file(s) found</source>
+            <translation>已扫描输入目录，发现 %1 个加密文件</translation>
+        </message>
+        <message>
             <source>Pending %1</source>
             <translation>待解密 %1</translation>
         </message>
@@ -426,6 +442,10 @@
         <message>
             <source>No decryptable encrypted music file found.</source>
             <translation>未找到可解密的加密音乐文件。</translation>
+        </message>
+        <message>
+            <source>Cannot find %1. Set its path in Settings.</source>
+            <translation>未找到 %1，请在设置页指定路径</translation>
         </message>
         <message>
             <source>Select files to decrypt</source>
@@ -512,8 +532,8 @@
             <translation>um-cli-rs 路径</translation>
         </message>
         <message>
-            <source>Temporary folder</source>
-            <translation>临时目录</translation>
+            <source>Temporary cache folder</source>
+            <translation>临时缓存目录</translation>
         </message>
         <message>
             <source>System temporary folder (not specified)</source>
@@ -544,8 +564,8 @@
             <translation>&lt;b&gt;选择文件&lt;/b&gt;&lt;br/&gt;指定 um_cli_rs.exe 的路径（选择 Rust 引擎时使用）</translation>
         </message>
         <message>
-            <source>&lt;b&gt;Choose folder&lt;/b&gt;&lt;br/&gt;Intermediate files are saved here; if unset, the system temporary folder is used</source>
-            <translation>&lt;b&gt;选择目录&lt;/b&gt;&lt;br/&gt;转换产生的中间文件会保存在这里；不选则使用系统临时目录</translation>
+            <source>&lt;b&gt;Choose folder&lt;/b&gt;&lt;br/&gt;Intermediate files are saved here; stale cache is cleared on startup; if unset, the system temporary folder is used</source>
+            <translation>&lt;b&gt;选择目录&lt;/b&gt;&lt;br/&gt;转换产生的中间文件会保存在这里；启动时自动清理历史缓存；不选则使用系统临时目录</translation>
         </message>
         <message>
             <source>Conversion</source>
@@ -636,6 +656,14 @@
             <translation>选择输出目录</translation>
         </message>
         <message>
+            <source>Input folder changed to: %1</source>
+            <translation>输入目录已切换为: %1</translation>
+        </message>
+        <message>
+            <source>Output folder changed to: %1</source>
+            <translation>输出目录已切换为: %1</translation>
+        </message>
+        <message>
             <source>Select um.exe</source>
             <translation>选择 um.exe</translation>
         </message>
@@ -652,12 +680,16 @@
             <translation>选择 um_cli_rs.exe</translation>
         </message>
         <message>
-            <source>Choose the temporary folder</source>
-            <translation>选择临时目录</translation>
+            <source>Choose the temporary cache folder</source>
+            <translation>选择临时缓存目录</translation>
         </message>
         <message>
-            <source>Temporary folder set to: %1</source>
-            <translation>临时目录已设为: %1</translation>
+            <source>Temporary cache folder set to: %1</source>
+            <translation>临时缓存目录已设为: %1</translation>
+        </message>
+        <message>
+            <source>Cleaned %1 stale cache item(s).</source>
+            <translation>已清理临时缓存 %1 项。</translation>
         </message>
         <message>
             <source>Clear log</source>
@@ -844,6 +876,22 @@
             <translation>开始工具链自动检测</translation>
         </message>
         <message>
+            <source>Tool file check</source>
+            <translation>工具文件检查</translation>
+        </message>
+        <message>
+            <source>Present</source>
+            <translation>存在</translation>
+        </message>
+        <message>
+            <source>Not found</source>
+            <translation>未找到</translation>
+        </message>
+        <message>
+            <source>Tool file check finished; detecting versions</source>
+            <translation>工具文件检查完成，开始检测版本号</translation>
+        </message>
+        <message>
             <source>Toolchain check finished:</source>
             <translation>工具链检测完成:</translation>
         </message>
@@ -858,6 +906,114 @@
         <message>
             <source>CLI</source>
             <translation>命令行</translation>
+        </message>
+        <message>
+            <source>Missing tool files</source>
+            <translation>工具文件缺失</translation>
+        </message>
+        <message>
+            <source>The following tools were not found:</source>
+            <translation>以下工具未找到:</translation>
+        </message>
+        <message>
+            <source>Auto download fetches files from the official release pages into the tools folder; manual selection opens Settings</source>
+            <translation>自动下载将从官方发布页获取文件并放入 tools 目录；手动选择将跳转到配置界面。</translation>
+        </message>
+        <message>
+            <source>Auto download</source>
+            <translation>自动下载</translation>
+        </message>
+        <message>
+            <source>Choose manually</source>
+            <translation>手动选择</translation>
+        </message>
+        <message>
+            <source>Starting automatic download of missing tools.</source>
+            <translation>开始自动下载缺失工具。</translation>
+        </message>
+        <message>
+            <source>domestic mirror</source>
+            <translation>国内源加速</translation>
+        </message>
+        <message>
+            <source>official source</source>
+            <translation>官方源直连</translation>
+        </message>
+        <message>
+            <source>Downloading</source>
+            <translation>正在下载</translation>
+        </message>
+        <message>
+            <source>Fetching release info</source>
+            <translation>正在获取发布信息</translation>
+        </message>
+        <message>
+            <source>Probing download routes...</source>
+            <translation>正在探测下载线路…</translation>
+        </message>
+        <message>
+            <source>Extracting and installing</source>
+            <translation>正在解压并安装</translation>
+        </message>
+        <message>
+            <source>Tool downloaded: %1</source>
+            <translation>工具下载完成: %1</translation>
+        </message>
+        <message>
+            <source>Tool download failed: %1</source>
+            <translation>工具下载失败: %1</translation>
+        </message>
+        <message>
+            <source>Installed tool: %1</source>
+            <translation>已安装工具: %1</translation>
+        </message>
+        <message>
+            <source>Downloading missing tools, please wait...</source>
+            <translation>正在下载缺失工具，请稍候…</translation>
+        </message>
+        <message>
+            <source>Download interrupted, retrying...</source>
+            <translation>下载中断，正在重试…</translation>
+        </message>
+        <message>
+            <source>Cancel download</source>
+            <translation>取消下载</translation>
+        </message>
+        <message>
+            <source>Cancelling...</source>
+            <translation>正在取消…</translation>
+        </message>
+        <message>
+            <source>Cancelled</source>
+            <translation>已取消</translation>
+        </message>
+        <message>
+            <source>Download cancelled</source>
+            <translation>已取消下载</translation>
+        </message>
+        <message>
+            <source>Download cancelled. You can close this window.</source>
+            <translation>已取消下载，可关闭窗口。</translation>
+        </message>
+        <message>
+            <source>Total %1</source>
+            <translation>共计 %1</translation>
+        </message>
+        <message>
+            <source>%1 s remaining</source>
+            <translation>剩余 %1 秒</translation>
+        </message>
+        <message>
+            <source>Waiting...</source>
+            <translation>等待中…</translation>
+        </message>
+        <message>
+            <source>Download finished. You can close this window.</source>
+            <translation>下载结束，可关闭窗口。</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>完成</translation>
         </message>
         <message>
             <source>Skipped %1 non-encrypted file(s).</source>

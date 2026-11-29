@@ -1,6 +1,8 @@
 # coding: utf-8
 """配置页面 —— 路径与转换选项设置。"""
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QFileDialog
 from qfluentwidgets import (
@@ -41,6 +43,33 @@ class SpinBoxSettingCard(SettingCard):
 
     def _on_value_changed(self, value: int):
         qconfig.set(self.configItem, value)
+
+
+class UniformPushSettingCard(PushSettingCard):
+    """统一高度的「选择路径」卡。
+
+    库内 ``SettingCard`` 按构造时 content 是否为空一次性 ``setFixedHeight(70/50)``，
+    路径卡初始 content 为空遂固定为 50，与相邻 70 高的卡混排时高低不齐。
+    这里固定 70，并在空路径时用「未选择路径」占位，保证所有卡高度与文案节奏一致。
+    """
+
+    _PLACEHOLDER = "未选择路径"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setFixedHeight(70)
+        # 保留构造时传入的路径（config.py 已回退到 tools/ 内的 exe），不能在这里清空
+        self._path = self.contentLabel.text() or ""
+        self._refresh_content()
+
+    def setContent(self, content: str):
+        self._path = content or ""
+        self._refresh_content()
+
+    def _refresh_content(self):
+        # 无路径时不留空白：显式提示「未选择路径」；setText 已被 i18n 拦截翻译
+        self.contentLabel.setText(self._path or self._PLACEHOLDER)
+        self.contentLabel.setVisible(True)
 
 
 class ChineseSwitchSettingCard(SwitchSettingCard):
@@ -99,33 +128,43 @@ class SettingInterface(Interface):
             "默认使用 um 链路，可切换为官方 Rust 工具 um-cli-rs。",
             ["um", "um-cli-rs"], self.view,
         )
-        self.inputCard = PushSettingCard(
+        self.inputCard = UniformPushSettingCard(
             "选择目录", FluentIcon.FOLDER, "输入目录",
-            cfg.input_dir.value or "未设置", self.view,
+            cfg.input_dir.value or "", self.view,
         )
-        self.outputCard = PushSettingCard(
+        self.outputCard = UniformPushSettingCard(
             "选择目录", FluentIcon.FOLDER, "输出目录",
-            cfg.output_dir.value or "未设置", self.view,
+            cfg.output_dir.value or "", self.view,
         )
-        self.umPathCard = PushSettingCard(
+        # 四项工具路径以配置为唯一真源：config.py 启动时已把 tools/ 内置 exe
+        # 回退进 cfg（内置不存在则留空），构造时直接显示，不再等检测信号回填。
+        # 首页检测状态与这里共用同一份 cfg 路径，避免两处显示互相打架。
+        self.umPathCard = UniformPushSettingCard(
             "选择文件", FluentIcon.COMMAND_PROMPT, "um 路径",
-            cfg.um_path.value, self.view,
+            self._existing_path(cfg.um_path), self.view,
         )
-        self.ffmpegPathCard = PushSettingCard(
+        self.ffmpegPathCard = UniformPushSettingCard(
             "选择文件", FluentIcon.VIDEO, "ffmpeg 路径",
-            cfg.ffmpeg_path.value, self.view,
+            self._existing_path(cfg.ffmpeg_path), self.view,
         )
-        self.qmpcPathCard = PushSettingCard(
+        self.qmpcPathCard = UniformPushSettingCard(
             "选择文件", FluentIcon.COMMAND_PROMPT, "qmpc-mmkv-cli 路径",
-            cfg.qmpc_path.value, self.view,
+            self._existing_path(cfg.qmpc_path), self.view,
         )
-        self.umCliRsPathCard = PushSettingCard(
+        self.umCliRsPathCard = UniformPushSettingCard(
             "选择文件", FluentIcon.COMMAND_PROMPT, "um-cli-rs 路径",
-            cfg.um_cli_rs_path.value, self.view,
+            self._existing_path(cfg.um_cli_rs_path), self.view,
         )
-        self.tempDirCard = PushSettingCard(
-            "选择目录", FluentIcon.FOLDER, "临时目录",
-            cfg.temp_dir.value or "系统临时目录（未指定）", self.view,
+        self._tool_cards = {
+            "um": (self.umPathCard, cfg.um_path),
+            "ffmpeg": (self.ffmpegPathCard, cfg.ffmpeg_path),
+            "qmpc": (self.qmpcPathCard, cfg.qmpc_path),
+            "um_cli_rs": (self.umCliRsPathCard, cfg.um_cli_rs_path),
+        }
+        # 空值统一显示「未选择路径」；临时目录不选即用系统临时目录，见按钮 tooltip
+        self.tempDirCard = UniformPushSettingCard(
+            "选择目录", FluentIcon.FOLDER, "临时缓存目录",
+            cfg.temp_dir.value or "", self.view,
         )
         for card in (
             self.engineCard, self.inputCard, self.outputCard, self.umPathCard,
@@ -144,7 +183,7 @@ class SettingInterface(Interface):
             (self.ffmpegPathCard.button, "<b>选择文件</b><br/>指定 ffmpeg.exe 的路径"),
             (self.qmpcPathCard.button, "<b>选择文件</b><br/>指定 qmpc-mmkv-cli.exe 的路径"),
             (self.umCliRsPathCard.button, "<b>选择文件</b><br/>指定 um_cli_rs.exe 的路径（选择 Rust 引擎时使用）"),
-            (self.tempDirCard.button, "<b>选择目录</b><br/>转换产生的中间文件会保存在这里；不选则使用系统临时目录"),
+            (self.tempDirCard.button, "<b>选择目录</b><br/>转换产生的中间文件会保存在这里；启动时自动清理历史缓存；不选则使用系统临时目录"),
         ):
             btn.setToolTip(tip)
             btn.setToolTipDuration(-1)  # 鼠标移开才隐藏
@@ -184,8 +223,11 @@ class SettingInterface(Interface):
             "开启后重新解密已成功解密的文件；关闭则自动跳过已解密文件，仅处理待解密/失败项。",
             cfg.reconvert_done, self.behaviorGroup,
         )
-        for card in (self.parallelCard, self.parallelCountCard, self.reconvertCard):
+        for card in (self.reconvertCard, self.parallelCard, self.parallelCountCard):
             self.behaviorGroup.addSettingCard(card)
+        # 并行数量仅在并行转换开启后可调；开关变化时即时联动
+        self.parallelCountCard.setEnabled(bool(cfg.parallel_enabled.value))
+        cfg.parallel_enabled.valueChanged.connect(self._on_parallel_enabled_changed)
         self.vLayout.addWidget(self.behaviorGroup)
 
         # ===== 编码设置 =====
@@ -211,7 +253,7 @@ class SettingInterface(Interface):
             ["自动选择", "libopus", "libvorbis"], self.encodingGroup,
         )
         for card in (
-            self.ffmpegEncoderCard, self.aacCard, self.fdkVbrCard, self.oggCard,
+            self.ffmpegEncoderCard, self.fdkVbrCard, self.aacCard, self.oggCard,
         ):
             self.encodingGroup.addSettingCard(card)
         self.vLayout.addWidget(self.encodingGroup)
@@ -228,10 +270,19 @@ class SettingInterface(Interface):
         self.qmpcPathCard.clicked.connect(self._select_qmpc)
         self.umCliRsPathCard.clicked.connect(self._select_um_cli_rs)
         self.tempDirCard.clicked.connect(self._select_temp_dir)
+        # 首页工具检测的逐项结果 / 汇总结果同步到路径卡：缺失即留空
+        signalBus.tool_status.connect(self._on_tool_status)
+        signalBus.tools_detected.connect(self._on_tools_detected)
         # 编码器探测延后到事件循环，避免构造设置页时同步启 ffmpeg 阻塞界面
         QTimer.singleShot(0, self._refresh_encoder_hint)
         # 语言切换时重建动态拼接文案（参数提示 / 编码器提示）
         register_retranslate_hook(self._retranslate_dynamic_texts)
+
+    @staticmethod
+    def _existing_path(config_item) -> str:
+        """配置中的工具路径：文件真实存在才返回，否则空串（卡片显示「未选择路径」）。"""
+        value = str(config_item.value or "")
+        return value if value and Path(value).is_file() else ""
 
     @staticmethod
     def _conv_hint(arg: str, um_default_on: bool) -> str:
@@ -253,6 +304,11 @@ class SettingInterface(Interface):
         """语言切换：替换翻译器并重翻译当前界面，无需重启。"""
         apply_language()
 
+    def _on_parallel_enabled_changed(self, enabled=None):
+        """并行数量随并行转换开关启用 / 禁用。"""
+        value = cfg.parallel_enabled.value if enabled is None else enabled
+        self.parallelCountCard.setEnabled(bool(value))
+
     def _refresh_encoder_hint(self):
         """刷新 FFmpeg 卡上真实可用的编码器列表。"""
         available = probe_encoders(str(cfg.ffmpeg_path.value))
@@ -270,12 +326,35 @@ class SettingInterface(Interface):
             return
         setTheme(self.themeCard.comboBox.itemData(index))
 
+    def _on_tool_status(self, key: str, *_args):
+        """检测逐项到达：按配置刷新路径卡，不用 READY/MISS 改写显示。"""
+        self._sync_tool_path(key)
+
+    def _on_tools_detected(self, _report=None):
+        """整批检测结束再刷新一次，兜住遗漏的逐项信号。"""
+        self.refresh_tool_paths()
+
+    def _sync_tool_path(self, key: str):
+        """以配置为唯一真源：路径文件存在才显示，否则显示「未选择路径」。"""
+        entry = self._tool_cards.get(key)
+        if entry is None:
+            return
+        card, config_item = entry
+        card.setContent(self._existing_path(config_item))
+
+    def refresh_tool_paths(self):
+        """手动选择 / 自动下载写回配置后即时刷新，一律以磁盘实况为准。"""
+        for key in self._tool_cards:
+            self._sync_tool_path(key)
+
     def _select_input(self):
         folder = QFileDialog.getExistingDirectory(self, "选择输入目录")
         if not folder:
             return
         qconfig.set(cfg.input_dir, folder)
         self.inputCard.setContent(folder)
+        message = translate_ui("输入目录已切换为: %1").replace("%1", folder)
+        signalBus.log_emitted.emit(message, "info")
         signalBus.paths_changed.emit()
 
     def _select_output(self):
@@ -284,6 +363,8 @@ class SettingInterface(Interface):
             return
         qconfig.set(cfg.output_dir, folder)
         self.outputCard.setContent(folder)
+        message = translate_ui("输出目录已切换为: %1").replace("%1", folder)
+        signalBus.log_emitted.emit(message, "info")
         signalBus.paths_changed.emit()
 
     def _select_um(self):
@@ -292,7 +373,8 @@ class SettingInterface(Interface):
         )
         if file:
             qconfig.set(cfg.um_path, file)
-            self.umPathCard.setContent(file)
+            self._sync_tool_path("um")
+            signalBus.tool_paths_changed.emit()
 
     def _select_ffmpeg(self):
         file, _ = QFileDialog.getOpenFileName(
@@ -300,8 +382,9 @@ class SettingInterface(Interface):
         )
         if file:
             qconfig.set(cfg.ffmpeg_path, file)
-            self.ffmpegPathCard.setContent(file)
+            self._sync_tool_path("ffmpeg")
             QTimer.singleShot(0, self._refresh_encoder_hint)
+            signalBus.tool_paths_changed.emit()
 
     def _select_qmpc(self):
         file, _ = QFileDialog.getOpenFileName(
@@ -309,7 +392,8 @@ class SettingInterface(Interface):
         )
         if file:
             qconfig.set(cfg.qmpc_path, file)
-            self.qmpcPathCard.setContent(file)
+            self._sync_tool_path("qmpc")
+            signalBus.tool_paths_changed.emit()
 
     def _select_um_cli_rs(self):
         file, _ = QFileDialog.getOpenFileName(
@@ -317,14 +401,16 @@ class SettingInterface(Interface):
         )
         if file:
             qconfig.set(cfg.um_cli_rs_path, file)
-            self.umCliRsPathCard.setContent(file)
+            self._sync_tool_path("um_cli_rs")
+            signalBus.tool_paths_changed.emit()
 
     def _select_temp_dir(self):
         folder = QFileDialog.getExistingDirectory(
-            self, "选择临时目录", cfg.temp_dir.value or ""
+            self, "选择临时缓存目录", cfg.temp_dir.value or ""
         )
         if not folder:
             return
         qconfig.set(cfg.temp_dir, folder)
         self.tempDirCard.setContent(folder)
-        signalBus.log_emitted.emit(f"临时目录已设为: {folder}", "info")
+        message = translate_ui("临时缓存目录已设为: %1").replace("%1", folder)
+        signalBus.log_emitted.emit(message, "info")

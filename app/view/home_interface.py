@@ -181,6 +181,7 @@ class HomeInterface(Interface):
         ):
             card.homepage_requested.connect(self._open_homepage)
         signalBus.tools_detected.connect(self._on_tools_detected)
+        signalBus.tool_status.connect(self._on_tool_status)
         signalBus.toast_requested.connect(self._show_toast)
         signalBus.conversion_started.connect(self._on_conversion_started)
         signalBus.file_finished.connect(self._advance_progress)
@@ -197,6 +198,22 @@ class HomeInterface(Interface):
             signalBus.request_stop.emit()
             self._set_button_state("stopping")
 
+    def _on_tool_status(self, key: str, version: str, ready: bool, _source: str):
+        """单个工具结果到达：只更新对应卡片，版本号逐张显示，不等整批完成。
+
+        缺失项在「文件存在性检查」阶段就会发到这里，直接落 MISS 徽章；
+        存在的工具则在版本探测完成后逐项回填。
+        """
+        cards = {
+            "um": self.umCard,
+            "ffmpeg": self.ffmpegCard,
+            "qmpc": self.qmpcCard,
+            "um_cli_rs": self.umCliRsCard,
+        }
+        card = cards.get(key)
+        if card is not None:
+            card.update_info(version, ready)
+
     def _on_tools_detected(self, report):
         """工具检测完成：按报告更新四张检测卡片（载荷为 ToolsReport dataclass）。"""
         self.umCard.update_info(report.um.version, report.um.ready)
@@ -205,6 +222,11 @@ class HomeInterface(Interface):
         self.umCliRsCard.update_info(
             report.um_cli_rs.version, report.um_cli_rs.ready
         )
+
+    def reset_tool_cards(self):
+        """工具路径变更：四张卡立即回到「检测中」，避免旧 READY/MISS 与新路径不符。"""
+        for card in (self.umCard, self.ffmpegCard, self.qmpcCard, self.umCliRsCard):
+            card.set_detecting()
 
     def _retranslate_card_tips(self):
         """语言切换后重建四张工具卡的状态/官网提示。"""

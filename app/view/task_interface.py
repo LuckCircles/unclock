@@ -22,6 +22,7 @@ from qfluentwidgets import (
 )
 
 from ..common.config import cfg
+from ..common.i18n import register_retranslate_hook, translate_ui
 from ..common.decrypt_scanner import (
     build_decrypted_basenames,
     is_already_decrypted,
@@ -30,7 +31,7 @@ from ..common.decrypt_scanner import (
 from ..common.logger import logger
 from ..common.platform_icon import platform_icon
 from ..common.signal_bus import signalBus
-from ..common.utils import is_encrypted_file
+from ..common.utils import format_size, is_encrypted_file
 from ..components.grid_card_container import GridCardContainer
 from ..components.task_card import TaskCard
 
@@ -69,7 +70,9 @@ class TaskInterface(GridCardContainer):
 
         # 工具栏：计数 + 按钮组（FluentIcon 走内置 SVG，无需系统字体，不会渲染成方块）
         self.countLabel = CaptionLabel("共 0 个文件", self)
+        self.sizeLabel = CaptionLabel("", self)
         self.toolbarLayout.addWidget(self.countLabel)
+        self.toolbarLayout.addWidget(self.sizeLabel)
         self.toolbarLayout.addStretch(1)
         self.btnAdd = TransparentPushButton(FluentIcon.ADD, "添加文件", self)
         self.btnRefresh = TransparentPushButton(FluentIcon.SYNC, "刷新列表", self)
@@ -109,6 +112,8 @@ class TaskInterface(GridCardContainer):
         # 主题 / 强调色切换：重绘仍显示默认音乐图标的左侧位（真实平台图标不受影响）
         qconfig.themeChanged.connect(self._on_theme_changed_for_icon)
         qconfig.themeColorChanged.connect(self._on_theme_changed_for_icon)
+        # 计数与大小是动态拼接文案，语言切换后按当前语言重建
+        register_retranslate_hook(self._retranslate_dynamic_texts)
 
         # 启动不同步建卡：延后到事件循环首轮，并分批渐进填充——
         # 数百张卡的输入目录会把启动拖死数秒，现在窗口先出、卡片随后流式出现
@@ -190,11 +195,17 @@ class TaskInterface(GridCardContainer):
         # 拖入提示浮层跟随滚动区尺寸
         self.dropHint.setGeometry(self.scrollArea.rect())
 
+    def _retranslate_dynamic_texts(self):
+        """语言切换后重建计数与文件合计大小（动态拼接无法靠查表还原）。"""
+        self._update_count()
+
     def _update_count(self):
         count = len(self._cards)
         # 输入/输出对比的状态分布：待解密 / 解密中 / 已解密 / 失败
         pending = running = success = failed = 0
+        total_size = 0
         for c in self._cards:
+            total_size += getattr(c, "size", 0)
             if c.status == "pending":
                 pending += 1
             elif c.status == "running":
@@ -219,6 +230,14 @@ class TaskInterface(GridCardContainer):
         # LayoutRequest，零重建刷新时无需惊动整页布局（与已解密页对齐）
         if self.countLabel.text() != text:
             self.countLabel.setText(text)
+        # 计数右侧显示当前列表文件合计大小，与已解密页同一套文案
+        size_text = (
+            translate_ui("共计 %1").replace("%1", format_size(total_size))
+            if count
+            else ""
+        )
+        if self.sizeLabel.text() != size_text:
+            self.sizeLabel.setText(size_text)
         if count == 0:
             hint = "暂无文件，点击“添加文件”、刷新列表，或直接拖入文件"
             if self.emptyHint.label.text() != hint:
@@ -356,6 +375,10 @@ class TaskInterface(GridCardContainer):
                 matched.append(p)
             else:
                 self._manual_paths.discard(p)
+        # 扫描结果留痕：启动首扫 / 目录切换 / 手动刷新都能在运行日志中追溯
+        signalBus.log_emitted.emit(
+            f"已扫描输入目录，发现 {len(matched)} 个加密文件", "info"
+        )
         self._decrypted_names = build_decrypted_basenames(cfg.output_dir.value)
         # 「点刷新但输入目录没变」是最常见场景（与已解密页快速路径对齐）：
         # 列表与扫描结果完全一致且无在途填充时，只同步已解密徽章与计数，

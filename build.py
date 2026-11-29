@@ -172,13 +172,10 @@ def build_command(version: str) -> list[str]:
         "--noinclude-dlls=Qt6Pdf*",
         "--noinclude-dlls=*Qt6Network*",
         # ---- 以下为 2026-11-05 main.dist 体积分析（~196MB）确认的二次排除 ----
-        # OpenSSL（9.12MB）：仅 QtNetwork TLS 使用，应用零网络代码；
-        # 2026-11-05 已实测启动 exe 通过（当前代码路径未 import ssl），
-        # 但 _ssl.pyd 链接它们——若后续引入网络/HTTPS 代码，必须删这两条，
-        # 否则 import ssl 会报 DLL load failed
-        "--noinclude-dlls=libcrypto-3-x64.dll",
-        "--noinclude-dlls=libssl-3-x64.dll",
-        # TLS 插件后端（0.65MB）：随 QtNetwork 一并排除
+        # 2026-11-27 引入工具自动下载（urllib HTTPS）：必须包含 OpenSSL DLL，
+        # 否则 _ssl.pyd 在打包环境 import 失败（DLL load failed），
+        # 因此移除旧的 libcrypto-3-x64.dll / libssl-3-x64.dll 排除项。
+        # TLS 插件后端（0.65MB）：QtNetwork TLS 插件，urllib 不使用，仍可排除
         "--noinclude-dlls=**/tls/*",
         # QtNetwork 绑定：qfluentwidgets 与 app 全量扫描零 import；
         # PySide6/__init__.py:89 的探测有 try/except ImportError 保护，排除安全

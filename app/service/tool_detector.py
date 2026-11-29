@@ -85,12 +85,43 @@ class ToolDetector(QObject):
 
     def detect(self):
         logger.info(translate_ui("开始工具链自动检测"))
-        report = ToolsReport(
-            um=self._check_um(),
-            ffmpeg=self._check_ffmpeg(),
-            qmpc=self._check_qmpc(),
-            um_cli_rs=self._check_um_cli_rs(),
+        checks = (
+            ("um", "um.exe", cfg.um_path.value, self._check_um),
+            ("ffmpeg", "ffmpeg.exe", cfg.ffmpeg_path.value, self._check_ffmpeg),
+            ("qmpc", "qmpc-mmkv-cli.exe", cfg.qmpc_path.value, self._check_qmpc),
+            ("um_cli_rs", "um_cli_rs.exe", cfg.um_cli_rs_path.value, self._check_um_cli_rs),
         )
+        infos = {}
+
+        # 阶段一：只查 exe 是否存在，不启动任何子进程。
+        # 缺失项直接落 MISS 卡片并记录日志，不进入后续版本探测。
+        for key, display, path_value, _checker in checks:
+            if Path(path_value).is_file():
+                signalBus.log_emitted.emit(
+                    f"{translate_ui('工具文件检查')} {display}: {translate_ui('存在')}",
+                    "info",
+                )
+                continue
+            info = ToolInfo("未找到", False)
+            infos[key] = info
+            signalBus.log_emitted.emit(
+                f"{translate_ui('工具文件检查')} {display}: {translate_ui('缺失')}",
+                "warning",
+            )
+            signalBus.tool_status.emit(key, info.version, info.ready, info.source)
+
+        # 阶段二：仅为存在的 exe 探测版本号，逐个结果立即回填对应卡片。
+        signalBus.log_emitted.emit(
+            translate_ui("工具文件检查完成，开始检测版本号"), "info"
+        )
+        for key, _display, _path_value, checker in checks:
+            if key in infos:
+                continue
+            info = checker()
+            infos[key] = info
+            signalBus.tool_status.emit(key, info.version, info.ready, info.source)
+
+        report = ToolsReport(**infos)
         logger.info(
             f"{translate_ui('工具链检测完成:')} "
             f"um={translate_ui(report.um.version)}"
@@ -116,6 +147,18 @@ class ToolDetector(QObject):
                 "info",
             )
         signalBus.tools_detected.emit(report)
+
+        # 缺失项交给MainWindow决定是否弹下载提示；只在检测完成时广播一次。
+        missing = [
+            key for key, info in (
+                ("um", report.um),
+                ("ffmpeg", report.ffmpeg),
+                ("qmpc", report.qmpc),
+                ("um_cli_rs", report.um_cli_rs),
+            ) if not info.ready
+        ]
+        if missing:
+            signalBus.tools_missing.emit(missing)
 
     @staticmethod
     def _source_text(source: str) -> str:

@@ -11,6 +11,372 @@
 > 「刷新 = 屏幕闪一次、卡片位置与内容均不变」的契约。新契约为
 > **「刷新后列表回到顶部，卡片从第一张开始自上而下逐张刷新」**。
 
+### 修复：刷新白屏 + 最大化/还原动画只生效一次（2026-11-29）
+
+**需求**：任务管理页首次点「刷新列表」白屏、再点全白，切页返回后再刷新恢复正常；
+之后最大化有错落感、还原无动画；已解密页首次最大化有轻微动画，还原有动画，
+第二次最大化无动画。
+
+**根因（代码证据 / offscreen 实测）**：
+
+| 问题 | 位置 | 证据 / 影响 |
+|---|---|---|
+| 刷新瀑布流从 opacity=0 起步 | `replay_from_top()` → `_schedule_fade_in()` | 真实 MainWindow 实测：点击瞬间 18 张可见卡全部 `opacity=0.0`（即整屏空白）；连点则每次重新清零 → 「全白」 |
+| 懒加载页快照前已改写列数 | `_relayout_lazy()` 在 `_snapshot_visible_geometry()` 之前执行 `self._grid_cols = cols` | 实时快照按新列数取索引区间、几何却仍是旧列数；与即时页分叉，FLIP 常退化为 newcomers 极淡补位 → 「无动画感」 |
+| FLIP First 依赖实时快照的时序 | `_snapshot_visible_geometry()` | Resize 与 QScrollArea 自动布局先后顺序不保证；实时几何已变时 `First==Last`，动画直接消失 → 「第一次有，第二次没有」 |
+| 过期 FLIP 快照跨重建存活 | `_replace_cards()` 未清 `_pending_motion_geo` | First 的键是已 `deleteLater` 的旧卡片，计时器到期后新卡全部落入 newcomers，只淡入不位移 |
+| 诊断脚本自身陷阱 | `cache/diag_*` 用 `app.quit()` | offscreen 下 `app.quit()` 会隐藏顶层窗口，令后续可见性/动画测量全部失真；已改用局部 `QEventLoop` |
+
+**改动（仅 `app/components/grid_card_container.py`）**：
+
+- `_schedule_fade_in()` 新增 `min_opacity` 参数（默认 0.0，保持首次入场的从无到有）；
+  `replay_from_top()` 传 `_REPLAY_SWEEP_MIN_OPACITY = 0.55`——刷新自上而下的顺序
+  与「逐张刷新」契约不变，但卡片始终可见，不再出现白屏 / 全白。
+- `_relayout_lazy()` 把 `_grid_cols = cols` 移到快照之后，两页快照口径一致。
+- 新增 `_settled_geo` / `_remember_geometry()`：每次布局收敛（含 FLIP finish）后
+  缓存可见卡片几何；`_snapshot_visible_geometry()` 优先用它作 First，与 Resize /
+  布局的先后顺序解耦，保证最大化 → 还原 → 再最大化每次都有位移。
+- `_replace_cards()` 重建前清空 `_pending_motion_geo`、停止 `_motionTimer`、
+  作废几何缓存，避免旧卡片快照污染新列表动画。
+
+**验证（仅源码，禁打包）**：`py_compile` / `compileall` 通过；既有 31 项 FLIP 调度断言
+全 PASS；新增 **12 项**断言全 PASS（`cache/verify_refresh_consistency.py`）：刷新起始
+opacity=0.55、动画结束效果卸载、重建清空 pending、快照取缓存几何（模拟布局抢先改写）、
+懒加载页 maximize→restore→maximize 三轮每轮都有真实位移、跨层违规 0。真实 `MainWindow`
+诊断：28 卡刷新瞬间 opacity 最低 0.55（修复前 0.0）；宽窗口下两页三轮列数切换
+均登记 First 并启动 FLIP，每轮 6~22 张卡片参与位移。
+**未验证**：Windows 原生最大化系统动画的真实帧率与事件时序（offscreen 无法复现），
+结论基于源码级状态实测与代码证据；未执行任何打包命令。
+
+### 优化：最大化/最小化后的列表变换动画流畅度 + 两页动画统一（2026-11-29）
+
+**需求**：逐代码读取后优化窗口最大化 / 最小化切换时音乐文件列表的变换动画，
+任务管理页与已解密页动画保持一致，从算法层面提升流畅度（非单纯调参数）。
+
+**根因（代码证据）**：
+
+| 问题 | 位置 | 影响 |
+|---|---|---|
+| 每个 viewport Resize 都无条件 `_cancel_relayout_motion()` | `GridCardContainer.eventFilter` | Windows 最大化/还原自带约 250ms 系统动画，期间连续 Resize 把 300ms FLIP 切成几段 → 「闪一下再跳到位置」 |
+| 列数一跳变就立刻重排 + 播动画 | 同上 | 动画起步时窗口仍在缩放，终点随即过期；后续 Resize 再次收敛，形成二次跳变 |
+| 最小化时视口尺寸仍触发重排 | `eventFilter` 只用 `isVisible()` 判断 | 顶层最小化时页面 `isVisible()` 仍为 True，产生看不见的 4→2、恢复时 2→4 两段动画叠加 |
+| 两页入口分叉 + 懒加载物化淡入冲突 | `_relayout()` / `_relayout_lazy()` | 新物化卡片的短淡入被 FLIP 开头的 `_cancel_fade_in()` 掐断而瞬间全显，与无物化步骤的任务页观感不一致 |
+| 快照 / 刷新按整表遍历 | `_visible_grid_cards()` / `replay_*()` | 千级列表每次缩放、刷新都要 O(n) 全扫描 |
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `app/components/grid_card_container.py` | 新增 `_motionTimer`（80ms，单次）+ `_queue_relayout_motion()`：列数变化**立即**重排几何（滚动条 / 物化按新列数算，不回退「无滚动条」缺陷），FLIP 的 First 快照登记后等尺寸稳定再播一次；连续 Resize 只重置计时器，不再中途启动半路动画 |
+| 同上 | 动画在途时列数不变的 Resize **不再取消** FLIP（只在列数真变 / 最小化 / 重建时收敛）；动画结束解锁后 `gridLayout.activate()` 按最新视口精确收敛 |
+| 同上 | `eventFilter` 增加 `_window_iconified()`：最小化 / 隐藏时只记 pending 并收敛，不重排、不排队动画 |
+| 同上 | 即时页 / 懒加载页两处统一调用 `_queue_relayout_motion()`，播放入口只留 `_on_motion_timeout()` 一处；懒加载页列数变化时临时抑制物化淡入，newcomers 统一由 FLIP 短淡入处理 |
+| 同上 | `_visible_grid_cards()` / `replay_from_top()` / `replay_fade_in()` 改为按视口行范围遍历，作用域与卡片总量解耦 |
+| `app/components/flow_layout_ex.py` | 新增 `set_geometry_locked()`：FLIP 播放期间冻结 `_doLayout(move=True)` 的几何写入（仍返回缓存高度，滚动条不跳），消除 LayoutRequest 把卡片拉回终点的「闪回」；finish / cancel 统一解锁 |
+
+**验证（仅源码，禁打包）**：`py_compile` 两文件通过；**31 项 offscreen 断言全 PASS**（脚本 `cache/verify_relayout_motion.py`）——几何立即收敛、动画延后、连续 Resize 不提前播、动画期间普通 Resize 不打断、First=重排前几何、Invert 生效、几何锁、自然结束精确落位、最小化不排队、320 卡只快照视口附近 44 张、两页入口一致、分层违规 0；真实 `MainWindow` 集成确认两页 `motion_delay=80ms / move_ms=300ms / relayout_motion=True / needAni=False` 完全一致；offscreen 启动 15 秒无 error / traceback。
+**未验证**：Windows 原生最大化 / 最小化系统动画的真实帧率（offscreen 无法复现其时序），本轮结论基于 offscreen 调度实测与代码证据。
+
+### 修复：设置页路径卡高度不齐 + 空路径显式提示（2026-11-27）
+
+- 根因：qfluentwidgets `SettingCard.__init__` 按**构造时** content 是否为空一次性 `setFixedHeight(70 if content else 50)`；四项工具路径卡为满足「缺失即留空」传了 `""`，被固定成 50px，与其余 70px 卡混排错位。`setContent("")` 只隐藏描述标签、不改高度，运行期清空同样错位。
+- `app/view/setting_interface.py` 新增 `UniformPushSettingCard(PushSettingCard)`：固定 70px 高，空路径时描述行显式显示「未选择路径」并保持 `contentLabel` 可见，标题与描述行位置与有内容的卡完全对齐；输入/输出/um/ffmpeg/qmpc-mmkv-cli/um-cli-rs/临时缓存 7 张路径卡统一改用它（输入/输出原「未设置」、临时缓存原「系统临时目录（未指定）」一并统一为该提示，临时目录的「不选即用系统临时目录」说明保留在按钮 tooltip）。
+- 改动范围限定为设置页的路径选择卡，其余设置卡（下拉/开关/数字/编码器）与首页卡片未动。
+- i18n：`build_i18n.py` 新增「未选择路径 → No path selected」，重生成 `en_US.qm` / `zh_CN.qm` 并重编译 `app/resource_rc.py`（仅资源编译，非 Nuitka 打包）。
+- 验证（offscreen）：7 张路径卡高度集合 `[70]`、`title_y=22`、`content_y=36` 全一致，空值文本均为「未选择路径」；`setContent("D:\\tools\\um.exe")` 显示真实路径，`_sync_tool_path(key, False)` 清空后回到「未选择路径」且仍 70px；中→英显示 `No path selected`、切回中文还原；`py_compile` 与 `main.py` 源码启动冒烟通过；**未打包**。
+
+### 重构：窗口骨架重写层提取为 window_rewrite.py（2026-11-29）
+
+- 新增 `app/view/window_rewrite.py`：定义 `FluentWindowRewrite(FluentWindowBase)`，把原写在 `MainWindow` 里的重写代码集中到一处——`_init_window_frame`（MSFluentTitleBar 通栏 + 导航下移 48px + 展开宽 150 + 图标前导 15px）、`addSubInterface`、`removeInterface`。官方 `FluentWindowBase` 的这两个接口是 `NotImplementedError`，`switchTo` / `_onCurrentInterfaceChanged` / `_updateStackedBackground` 继续由基类继承。
+- `app/view/main_window.py`：`MainWindow` 改继承 `FluentWindowRewrite`，删除上述三个方法与相关 import，构造中的 `_init_window_frame()` 调用改由基类构造完成；业务页面、服务与信号装配保持原位。
+- 验证（offscreen）：MRO 为 `MainWindow → FluentWindowRewrite → FluentWindowBase → FluentWidget`，`titleBar` 为 `MSFluentTitleBar`、导航展开宽 150、内容区上边距 48、堆叠页 5 个，`addSubInterface` / `removeInterface` 均来自新类；主窗口渲染布局无错位；`py_compile` 与 `main.py` 源码启动冒烟通过；**未打包**。
+
+### 修复：解压完成后单项进度卡在 99%（2026-11-29）
+
+- 根因：`_DownloadTask._download_one` 在解压前发「正在解压并安装」99%，但 exe 落盘后**没有再发 100%**；成功文案要等整批 `tool_download_done → show_results` 才写入。同批有慢工具（截图里 ffmpeg 剩余 1709 秒）时，已解压完成的 qmpc / um_cli_rs 就一直停在 99%。
+- `app/service/tool_downloader.py`：解压完成、`_extract_exe` 返回后立即 `_emit_progress(key, "工具下载完成: %1", 100, 0, -1)`，单项即时回 100% 与成功文案，不再等整批；日志复用同一文案，无新增翻译项。
+- 验证（离屏、模拟单个工具完整流程）：进度序列为 `获取发布信息 0% → 下载 0% → 解压 99% → 工具下载完成 100%`，结果回包 `True`；`py_compile` 与 `main.py` 源码启动冒烟通过；**未打包**。
+
+### 优化：下载弹窗布局与 Fluent 工具提示（2026-11-29）
+
+- `app/components/tool_download_dialog.py`：详情标签改为 **Fluent ToolTip**（`ToolTipFilter`，300ms 延迟、`ToolTipPosition.TOP`），原生灰色系统提示被过滤器吞掉；过滤器实例由弹窗 `_tip_filters` 持有，避免被回收后浮层失效。
+- 下载卡片布局优化：卡片间距 6→8、内边距 10/8→12/10、行内间距 4→6；工具名改 `StrongBodyLabel` 加粗；头部右侧新增百分比标签（0–100%），与详情、进度条同步更新；详情过长由 `ElideMiddle` 改 `ElideRight`，开头文案不再被截成「正在从…0 秒」，完整内容仍走 Fluent 浮层。
+- 未新增中文文案（百分比为数字），无需重生成 ts/qm；进度条高度仍保持库默认。
+- 验证（offscreen）：四张卡片均安装 1 个 `ToolTipFilter`，进度更新后百分比与进度条数值一致，长详情显示省略号且 Fluent 浮层显示完整文案；模拟 `QEvent.Enter` 后 500ms 捕获到 1 个可见 Fluent `ToolTip`，`QEvent.ToolTip` 被过滤器拦截（不再走原生灰框）；`py_compile` 与 `main.py` 源码启动冒烟通过；**未打包**。
+
+### 优化：tools 内置 exe 直接显示 + 首页与设置页路径联动（2026-11-29）
+
+- `app/common/config.py`：启动时回退到 `tools/` 内置 exe 的逻辑收敛为「文件真实存在才采用，否则配置留空」；此前内置缺失时仍写入一条不存在的默认路径，导致设置页显示假路径、首页 MISS。用户显式设置且有效的外部路径仍然优先（只内存回退，`save=False`）。
+- `app/view/setting_interface.py`：四张工具路径卡构造时直接从 `cfg`（已含 tools 回退）读取并显示，不再依赖检测信号回填；检测回调只按配置刷新，不用 READY/MISS 改写路径显示，避免首页 MISS 误清掉有效路径；手动选择路径改为统一走 `_sync_tool_path`（以磁盘实况为准）。
+- 修复本轮发现的回归：`UniformPushSettingCard.__init__` 原先无条件把 `_path` 置空，覆盖构造传入的 tools 路径（首次显示「未选择路径」）；改为从 `contentLabel.text()` 保留初始路径。
+- `app/view/main_window.py` / `home_interface.py`：`tool_paths_changed` 不再直连 `detect_async`，改为 `_on_tool_paths_changed()` —— 首页四张工具卡先 `set_detecting()` 清掉旧 READY/MISS，再按新配置重检测；自动下载完成复用同一链路，并先刷新设置页路径。
+- 验证（offscreen）：构造后四张卡直接显示 `tools/um.exe` 等四条真实路径；模拟改路径后设置卡即时更新、首页回「检测中...」且 READY 徽章隐藏；配置清空 + MISS 信号后设置卡显示「未选择路径」、首页亮 MISS；monkeypatch `tools/` 不存在时四条配置回退为空串；真实检测一轮四项均 READY 且路径与设置页一致；`config.json` 未被测试改动；`py_compile` 与 `main.py` 源码启动冒烟通过；**未打包**。
+
+### 优化：镜像列表按 3 轮实测收敛为 4 条（2026-11-27）
+
+- 对 6 条候选 + 直连跑 3 轮探测取中位速率：gh.monlor.com 140 KB/s、gh-proxy.org 134、hk.gh-proxy.org 71、gh-proxy.com 68、ghfast.top 49（首包 4.1s）、ghproxy.net 44（22–65 波动），直连 120。
+- `_GITHUB_MIRRORS` 只保留 gh.monlor.com / gh-proxy.org / gh-proxy.com / hk.gh-proxy.org 四条；剔除 ghfast.top、ghproxy.net。`_GITEA_MIRRORS` 同步为 gh-proxy.org + gh-proxy.com。
+- 验证：候选 5 条（4 镜像 + 直连）、探测 2.52s、选中 gh-proxy.org（137.7 KB/s，达最佳线路 87% 触发镜像优先）；`py_compile` 与源码启动冒烟通过；**未打包**。
+
+### 优化：按实测结果重整 GitHub 镜像列表（2026-11-27）
+
+- 用真实 Release 资产（jellyfin-ffmpeg 68MB）逐个实测 13 个候选加速源 + 原列表：可用 11 条、不可用 5 条（`gitproxy.mrhjx.cn` TLS 握手超时、`edgeone.gh-proxy.org` TLS EOF、`gh.ddlc.top` HTTP 429、`gh.llkk.cc` / `github.moeyy.xyz` 502 Tunnel failed）。
+- `_GITHUB_MIRRORS` 收敛为 6 条实测可用线路（gh-proxy.com / gh-proxy.org / hk.gh-proxy.org / gh.monlor.com / ghfast.top / ghproxy.net），删除失效的 `gh.llkk.cc`、`github.moeyy.xyz`；`_GITEA_MIRRORS` 收敛为 2 条 + 直连兜底。
+- 验证：候选 7 条（6 镜像 + 直连），探测 2.53s 完成，选中 `gh-proxy.org`（178 KB/s，首包 875ms）；`py_compile` 通过；**未打包**。
+
+### 优化：下载前线路探测 + 镜像优先 + 自适应分段提速（2026-11-27）
+
+- 线路探测：下载前并发探测全部候选线路（镜像前缀 + 官方直连），各读前 256KB 测首包延迟与实测速率；403/404、返回 HTML 错误页、超时的线路直接剔除。
+- 探测预算：整体最多等 2.5 秒，超预算用已返回结果立即开工，挂住的镜像不再把「开始下载」卡住十几秒（真实网络实测：旧逻辑 10.9s → 2.52s）。
+- 镜像优先：排序时镜像速率若达到最佳线路的 70% 就优先用镜像，否则用更快的那条；镜像列表扩充到 5 条（GitHub）/3 条（Gitea），由探测决定去留。
+- 分段提速：按文件大小自适应 4/6/8 段（≥16MB 六段、≥64MB 八段）；实测限速服务器下 1/4/8 段吞吐 2.9 / 11.2 / 22.1 MB/s。服务器拒绝并发导致分段失败时，自动降级单连接重试同一线路，不再直接换源。
+- 弹窗文案：新增「正在探测下载线路…」进度提示，中英映射同步重生成 ts/qm。
+- 验证：本地模拟服务覆盖「镜像快/镜像慢/镜像403/镜像HTML/无Range/镜像挂住」六种线路组合全部选路正确；分段被拒自动降级单连接成功；真实网络探测 ffmpeg 线路 2.52s 完成并正确选中直连（本机镜像超时）；`py_compile` 与源码启动冒烟通过；**未打包**。
+
+### 调整：下载弹窗进度条恢复默认高度（2026-11-27）
+
+- 移除 `ProgressBar.setFixedHeight(8)`，进度条高度回到 qfluentwidgets 默认值（4px，尺寸提示 20px）。
+- 保留上一轮的卡片容器、间距 6、详情单行省略与 tooltip 行为。
+- 验证：离屏测得弹窗内两条进度条高度均为 4，与库默认一致（min/max 4/4）；`py_compile` 通过；**未打包**。
+
+### 优化：工具下载提速 + 错误日志增强 + 弹窗卡片布局（2026-11-27）
+
+- 提速：多个缺失工具并发下载；≥2MB 的压缩包先探测 Range，支持则用 4 段并行写同一文件，不支持自动回退单连接，镜像/重试策略不变。
+- 取消：读超时改为 1 秒轮询 + 底层 socket `shutdown`，服务器迟迟不发数据时也能在约 1 秒内中断并清理临时文件。
+- 日志：发布信息重试、下载失败均记录 URL、来源、重试轮次、HTTP 状态、异常类型、资产名与耗时；InfoBar 仍保持简短提示。
+- 布局：每个工具一张卡片，进度条高度 4→8px，卡片间距收紧到 6，长详情单行省略并保留完整 tooltip。
+- 验证：本地 Range 服务 4.7MB 分段下载 0.45s、两工具并发 0.30s、回退单流文件一致、取消 1.06s 且删临时文件；失败日志字段齐全；弹窗卡片与进度条高度正确；`py_compile` 与源码启动冒烟通过；**未打包**。
+
+### 修复：下载任务退出保护 + 并行数量联动 + 错误提示精简（2026-11-27）
+
+- 修复 `QRunnable` 晚于信号总线析构时 emit 抛 `RuntimeError: Signal source has been deleted`：下载进度/完成/日志统一走 `_safe_emit()`；`ToolDownloader` 持有任务引用，退出时取消并等待在途任务收尾（最多 3 秒）。
+- 设置页「并行数量」仅在「并行转换」开启时可编辑，开关切换即时联动（含启动时按配置初始化）。
+- 工具缺失错误 InfoBar 精简为 `未找到 um，请在设置页指定路径`；完整路径保留在运行日志；新增英译并重生成 ts/qm。
+- 验证：离屏模拟信号源销毁无 traceback；退出清理等待在途任务 0.36s 完成；并行开关 False/True 联动禁用/启用；toast 16 字符且日志含完整路径；英文命中；`py_compile` 与源码启动冒烟通过；**未打包**。
+
+### 调整：任务管理页也显示文件合计大小（2026-11-27）
+
+**需求**：任务管理界面的总计大小与已解密页一致显示。
+
+| 文件 | 改动 |
+|---|---|
+| `app/components/task_card.py` | 新增 `size` 属性供工具栏汇总；`_meta_values()` 统一取 `(size, mtime)` 且只 stat 一次，`_meta_text()` 改为基于已缓存的 `size`/`mtime` 渲染，`update_meta()` 同步刷新 `size` |
+| `app/view/task_interface.py` | 工具栏计数右侧新增 `sizeLabel`；`_update_count()` 在原有状态遍历中累加 `size` 并显示 `共计 X.XX MB`（空列表留空）；注册重翻译钩子按当前语言重建文案 |
+
+**验证（源码级，未执行打包）**：离屏确认 1MB+0.5MB 两卡显示 `共计 1.50 MB`、单卡 `1.00 MB`、空列表留空；英文模式 `Total 1.50 MB` 且重翻译钩子正常；卡片元数据文本未回退；`py_compile` 通过；未执行打包命令。
+
+### 调整：下载弹窗进度区放宽并消除右侧留白（2026-11-27）
+
+**需求**（截图反馈）：进度区上下更宽松，进度条右侧不要留一大块空白。
+
+| 文件 | 改动 |
+|---|---|
+| `app/components/tool_download_dialog.py` | 进入下载状态后 `viewLayout.setSpacing(4)` → `10`，详情与第一行工具之间再 `addSpacing(6)`；进度条取消 `setFixedWidth(320)` 改为横向拉伸填满内容区；弹窗最小宽度 480→440 |
+
+**验证（源码级，未执行打包）**：离屏确认弹窗宽 440、内容区 392、两条进度条宽 390 且右侧仅余 1px 边距；行距 10；未执行打包命令。
+
+### 调整：已解密页显示大小合计 + 设置页路径随检测结果（2026-11-27）
+
+**需求**：已解密页计数右侧补上「这些文件共计多少大小」；设置页四个工具路径默认留空，检测后与首页工具状态同步，缺失则为空。
+
+| 文件 | 改动 |
+|---|---|
+| `app/view/decrypted_interface.py` | 工具栏计数右侧新增 `sizeLabel`，`_update_count()` 按当前筛选后的条目累加 `size` 并显示 `共计 X.XX MB/B/GB`（跟随筛选结果，空列表留空）；注册重翻译钩子 `_retranslate_dynamic_texts()`，语言切换后重建动态拼接的计数/大小文案 |
+| `app/view/setting_interface.py` | 四个工具路径卡构造时改为空内容；连接 `tool_status` / `tools_detected`，通过 `_sync_tool_path()` 仅在检测 `ready` 且配置路径文件存在时显示路径，否则清空；`refresh_tool_paths()` 改为按文件存在性即时刷新，后续重检测再校正 |
+| `app/resource/i18n/build_i18n.py` | 新增「共计 %1 → Total %1」映射，ts/qm 已重生成 |
+
+**验证（源码级，未执行打包）**：离屏确认 1MB+0.5MB 两文件显示 `共计 1.50 MB`、筛选后变 `共计 1.00 MB`；英文模式显示 `Total 1.50 MB` 且重翻译钩子保持该文案；设置页四卡初始全空，逐项 `tool_status` 的就绪/缺失与 `tools_detected` 汇总均正确同步；`py_compile` 通过；未执行打包命令。
+
+### 调整：下载弹窗文案左对齐收紧 + 取消即时生效（2026-11-27）
+
+**需求**（截图反馈）：进度区速度与剩余时间文案靠左、紧凑排布；点击「取消下载」后要及时取消，不能一直停在「正在取消…」。
+
+| 文件 | 改动 |
+|---|---|
+| `app/components/tool_download_dialog.py` | 每个工具由「名称 / 进度条 / 详情+右侧统计」三行压缩为「名称+详情（同一行、全部左对齐） / 进度条」两行，`viewLayout.setSpacing(4)`；速度/剩余时间直接拼在详情文案后（如 `下载中 · 159.9 KB/s · 剩余 370 秒`），弹窗最小宽度 520→480；点击取消立即发请求并把未完成行标为「已取消下载」、按钮切为「完成 / 关闭」，不再显示「正在取消…」；`update_progress()` 在 `_finished` 后忽略迟到信号 |
+| `app/service/tool_downloader.py` | 新增活动响应注册表 `_ACTIVE_RESPONSES` + `_tracked_response()`：取消时从 UI 线程 `close()` 在途响应，直接打断阻塞的 socket 读；连接超时收紧到 15s、连上后读超时恢复 90s（`_relax_read_timeout`）；因 socket 关闭产生的异常统一按 `DownloadCancelled` 处理，不再换源重试 |
+| `app/resource/i18n/build_i18n.py` | 新增「已取消下载，可关闭窗口。」中英映射，ts/qm/qrc 已重生成 |
+
+**验证（源码级，未执行打包）**：离屏确认两行进度行、行距 4、详情左对齐且速度文案同格显示；点击取消触发 1 次 `cancelRequested`，弹窗立即变「完成 / 关闭」，迟到的进度信号被忽略；Fake 响应在 `cancel_async()` 后立即关闭且注册表清空；本地慢速 HTTP 服务端中途取消约 0.2s 退出并抛 `DownloadCancelled`（不含发起取消前的 0.3s 等待）；英译命中；`py_compile` 通过；未执行打包命令。
+
+### 调整：下载弹窗显示速度/剩余时间，主按钮变「取消下载」（2026-11-27）
+
+**需求**：进度条右侧显示下载速度与剩余时间；下载期间「自动下载」按钮变为「取消下载」。
+
+| 文件 | 改动 |
+|---|---|
+| `app/common/signal_bus.py` | `tool_download_progress` 扩展为 `(key, 文案, 百分比, 速度 B/s, 剩余秒数)`，`-1` 表示未知 |
+| `app/service/tool_downloader.py` | 按 0.2s 间隔用瞬时速率估算下载速度与 ETA，补发最终 100% 以覆盖短文件；新增 `DownloadCancelled` 与 `ToolDownloader.cancel_async()`，发布信息重试、每个下载分块、解压前均检查取消事件，取消不写错误日志、临时文件照常清理 |
+| `app/components/tool_download_dialog.py` | 每个工具行改为「进度条 + 详情（左）/ 速度·剩余时间（右）」；下载期间主按钮显示「取消下载」并可点击，点击后发 `cancelRequested` 且变「正在取消…」；结果行支持「已取消下载」 |
+| `app/view/main_window.py` | 进度信号透传速度/ETA；把弹窗的 `cancelRequested` 接到 `ToolDownloader.cancel_async()` |
+| `app/resource/i18n/build_i18n.py` | 新增 5 条中英映射，ts/qm/qrc 已重生成 |
+
+**验证（源码级，未执行打包）**：离屏确认速度显示 `1.5 MB/s · 剩余 12 秒`、未知 ETA 时只显示速度、进度不写日志；点击主按钮触发取消信号并置位取消事件，结束显示「已取消下载」；服务端模拟预置/中途取消均立即中止并删除临时文件，取消任务无错误日志；英文翻译命中；`py_compile` 全部通过；未执行打包命令。
+
+### 调整：下载进度改在弹窗展示 + 按站点选下载源（2026-11-27）
+
+**需求**：日志不再显示详细下载进度；点「自动下载」后优先进度镜像，弹窗不关闭而改为进度条 + 详情；同时修复用户实测的 `qmpc` 404 / `um_cli_rs` TLS 握手超时。
+
+| 文件 | 改动 |
+|---|---|
+| `app/common/signal_bus.py` | `tool_download_progress` 由 `(key, 文案)` 改为 `(key, 文案, 百分比)` |
+| `app/service/tool_downloader.py` | GitHub 资产仍镜像优先（ghfast / gh-proxy / ghproxy），全部失败回直连；`git.um-react.app` 资产改为官方直连 + 3 次重试（实测三个加速前缀对该站返回 403/404，不能代理）；发布信息 GET 同样重试 3 次；超时 15/60s → 30/90s；进度只发信号不写日志 |
+| `app/components/tool_download_dialog.py` | 点「自动下载」后摘掉 `MessageBoxBase` 默认 `accept()`，弹窗保持打开：提示文字换成每个工具一行进度条 + 详情；结束后按钮变「完成 / 关闭」 |
+| `app/view/main_window.py` | 持有弹窗实例；进度信号只回填弹窗、不再转发 `log_emitted`；下载完成先让弹窗标注结果，再写配置与重新探测 |
+| `app/resource/i18n/build_i18n.py` | 新增 5 条中英映射，ts/qm/qrc 重生成 |
+
+**验证（源码级，未执行打包）**：本地模拟确认 GitHub 走镜像优先、Gitea 直连重试 3 次、发布信息失败重试 3 次；真实网络下载 qmpc（44818 B / 6.7s）与 um_cli_rs（1049562 B / 15s）均成功；离屏确认弹窗点击后不关闭、进度条/详情回填、结束后按钮变「完成 / 关闭」，进度信号不产生任何日志行；英文翻译命中；`py_compile` 全部通过；未执行打包命令。
+
+### 新增：工具缺失弹窗与自动下载（2026-11-27）
+
+**需求**：exe 不存在时弹窗（MessageBoxBase 两个按钮：自动下载 / 手动选择）；自动下载从四个官方发布页获取并放入 tools 目录，国内源加速，下载到临时缓存目录；手动选择跳转设置页。
+
+| 文件 | 改动 |
+|---|---|
+| `app/service/tool_downloader.py` | 新增 service：Gitea API（um / qmpc / um_cli_rs）+ GitHub API（ffmpeg）解析最新资产；Windows x64 优先匹配；直连 + 国内加速前缀（ghfast.top / gh-proxy.com / ghproxy.net）按序回退；压缩包先落临时缓存 `umrs-download-*`，校验后只复制目标 exe 到 `tools/`（不存在自动新建），结果经 `signalBus` 广播 |
+| `app/components/tool_download_dialog.py` | 新增 `ToolDownloadDialog(MessageBoxBase)`：列出缺失 exe，底部两个按钮「自动下载」「手动选择」 |
+| `app/service/tool_detector.py` | 检测结束广播 `tools_missing`（缺失 key 列表） |
+| `app/view/main_window.py` | 持有 `ToolDownloader`；缺失时弹窗（一次会话仅一次）；下载进度写日志；成功后 `qconfig.set` 路径、刷新设置页卡片并重新探测版本；手动选择跳转配置界面 |
+| `app/view/setting_interface.py` | 四个工具路径手动选择后发 `tool_paths_changed` 触发重新检测；新增 `refresh_tool_paths()` |
+| `app/common/signal_bus.py` | 新增 `tools_missing` / `tool_download_progress` / `tool_download_done` / `tool_paths_changed` |
+| `app/common/config.py` | 新增 `TOOL_LABELS`，service 与 view 共用展示名 |
+| `build.py` | 引入 HTTPS，移除 `libcrypto-3-x64.dll` / `libssl-3-x64.dll` 排除项（Nuitka 需随包，否则 `import ssl` 失败）；QtNetwork TLS 插件仍排除 |
+| `app/resource/i18n/build_i18n.py` | 新增自动下载相关中英映射，ts/qm/qrc 已重生成 |
+
+**验证（源码级，未执行打包）**：四个发布页 API 实测可解析、资产名匹配通过；GitHub 三个加速前缀 HEAD 均 200；本地 HTTP 模拟发布页完整跑通「获取信息 → 下载 → 解压 → 放入 tools」；非 zip 与空文件被拒绝；弹窗控件、按钮文字、英文翻译命中；主窗口离屏启动无回归；`build_command()` 静态校验不再排除 OpenSSL DLL；`py_compile` 全部通过。
+
+### 调整：工具检测改为「先见界面 → 查文件 → 测版本」（2026-11-27）
+
+**需求**：程序启动后先进入界面，再检查 exe 是否齐全；存在的才检测版本号，完成版本号显示。
+
+| 文件 | 改动 |
+|---|---|
+| `app/view/main_window.py` | 构造阶段不再启动工具检测；新增 `showEvent`，首帧显示后用 `QTimer.singleShot(0, ...)` 启动，`_tools_check_started` 防止重复触发 |
+| `app/service/tool_detector.py` | `detect()` 拆成两阶段：阶段一只做 `Path.is_file()` 存在性检查并记录日志；阶段二仅为存在的 exe 探测版本。缺失项直接记 `未找到`/MISS，不启动子进程 |
+| `app/common/signal_bus.py` | 新增 `tool_status(key, version, ready, source)`，单个工具结果到达即回填对应卡片 |
+| `app/view/home_interface.py` | 连接 `tool_status`，按 key 更新四张版本卡；最终 `tools_detected` 报告仍做一次全量对齐 |
+| `app/resource/i18n/build_i18n.py` | 新增 5 条中英映射，ts/qm/qrc 已重生成 |
+
+**验证（源码级，未执行打包）**：离屏实例化后、未 `show()` 前无任何检测日志且卡片停在「检测中...」；`show()` 后日志顺序为逐项文件检查 → 「开始检测版本号」→ 逐项工具监测；模拟 3 个存在 + 1 个缺失，缺失项直接显示 MISS，其余逐张回填版本；英文模板命中；`py_compile` 通过。
+
+### 新增：目录切换与文件扫描写入运行日志（2026-11-27）
+
+**需求**：目录切换以及扫描文件也要在运行日志中记录。
+
+| 文件 | 改动 |
+|---|---|
+| `app/view/setting_interface.py` | 选择输入 / 输出目录成功后各发一条 `log_emitted`，文案「输入/输出目录已切换为: %1」；沿用 `translate_ui(模板).replace("%1", folder)` 避免路径中的数字干扰翻译 |
+| `app/view/task_interface.py` | `scan_directory()` 汇总匹配文件后发「已扫描输入目录，发现 N 个加密文件」 |
+| `app/view/decrypted_interface.py` | 扫描结果实际应用时发「已扫描输出目录，发现 N 个音乐文件」；读取失败时额外发一条 warning，过期代次结果不记录 |
+| `app/resource/i18n/build_i18n.py` | 新增 4 条中英映射，ts/qm/qrc 已重生成 |
+
+**验证（源码级，未执行打包）**：离屏实例化主窗口，模拟选择目录 → 两条切换日志；触发任务页刷新 → 输入扫描日志；切换已解密页刷新 → 输出扫描日志；英文模式四条模板均命中；`py_compile` 通过。
+
+### 变更：收窄展开态侧栏（2026-11-27）
+
+**需求**：展开后的左侧导航空白过多；缩窄面板，并让标题栏应用图标、汉堡按钮与导航图标视觉同轴。
+
+| 文件 | 改动 |
+|---|---|
+| `app/view/main_window.py` | 创建 `NavigationInterface` 后立即调用 `setExpandWidth(150)`（默认 322；首轮 200 后按反馈再收窄）；将 `MSFluentTitleBar` 首项间隔 20px 改为 15px，修正应用图标视觉偏右；不改导航图标位置，沿用 QFluentWidgets 中工具按钮与导航项相同的 16px 图标槽 |
+
+**验证（源码级，未执行打包）**：离屏 1080×780 主窗口展开态导航宽度实测 150px；标题栏应用图标中心 x=24.0px，汉堡按钮与五个导航项图标中心 x 均为 24.5px，视觉同轴；中英文菜单文字在 140px 项宽下均有足够空间（最长英文 `Decrypted` 约 70px，可用 83px）；`py_compile` 通过。
+
+### 修复：已解密页空状态提示不显示（2026-11-27）
+
+**需求**：任务管理页已有的「表情卡片 + 引导文案」空状态，已解密页也要有同款提示。
+
+| 文件 | 改动 |
+|---|---|
+| `app/view/decrypted_interface.py` | 空状态文案改为「暂无已解密文件，点击“刷新列表”，或到配置界面设置输出目录」；首扫结果应用时解除构造阶段设置的 `_filling` 抑制（原来空列表走 same_paths 分支直接返回，导致空状态浮层永久隐藏）；任务管理页原有提示保持不变 |
+| `app/resource/i18n/build_i18n.py`、`en_US.ts/.qm`、`zh_CN.ts/.qm`、`resource_rc.py` | 新增该文案的中英文映射并重生成资源 |
+
+**验证（源码级，未执行打包）**：离屏切换两页后，任务管理与已解密页空状态均可见、均带表情卡片，文案分别为对应页面版本；`_filling` 均为 `False`；英文翻译命中；源码编译校验通过。
+
+### 重构：配置收敛为三组，首启外观取系统值（2026-11-27）
+
+| 分组 | 内容 |
+|---|---|
+| `Appearance` | `ThemeMode` / `ThemeColor` / `language`（主题与语言同组） |
+| `Basic` | 解密工具、输入/输出目录、四个 exe、临时缓存目录 |
+| `Conversion` | 六项三态 + 覆盖已转换 / 并行转换 / 并行数量 + AAC / FDK VBR / OGG |
+
+| 文件 | 改动 |
+|---|---|
+| `app/common/config.py` | 无配置文件时用 `QLocale.system()` 定语言、Windows DWM `AccentColor` 定主题色（失败回退 Qt 调色板 / 库默认），主题模式默认「跟随系统」；`themeMode` / `themeColor` 并入 `Appearance`；取消字体配置，写出时移除 `FontFamilies`；迁移映射覆盖 `QFluentWidgets` / `TaskBehavior` / `Encoding` 历史键 |
+| `config.json` | 按新结构重新生成（3 组），历史字体项与旧分组已移除 |
+
+**验证（源码级，未执行打包）**：删除配置文件后生成三组，语言为 `英文`（系统 `en_US`）、主题色 `#ff0078d7`、主题模式 `Auto`，无字体项；上一轮结构迁移后语言/主题色/主题模式/任务与编码选项均保留；运行中改设置写盘仍为三组；离屏启动正常；源码编译校验通过。
+
+### 规整：JSON 配置分组与写出顺序（2026-11-27）
+
+上一轮 8 个分组显得零碎，且 `qconfig.save()` 按 `ConfigItem` 属性名排序，
+导致分组/键顺序随属性名漂移。本轮按设置页语义收敛并固定顺序：
+
+| 分组（写出顺序） | 内容 |
+|---|---|
+| `Appearance` | 语言 |
+| `Basic` | 解密工具、输入/输出目录、四个 exe、临时缓存目录（原 `Paths` / `Tools` / `Engine` 合并） |
+| `Conversion` | 六项三态转换选项 |
+| `TaskBehavior` | 覆盖已转换、并行转换、并行数量 |
+| `Encoding` | AAC / FDK VBR / OGG |
+| `QFluentWidgets` | 主题、字体（库自有，置于最后） |
+
+| 文件 | 改动 |
+|---|---|
+| `app/common/config.py` | 各 `ConfigItem` 归入目标分组；新增 `_CONFIG_GROUP_ORDER` / `_CONFIG_KEY_ORDER` 与 `_reorder_config_file()`；包装 `qconfig.save` 使运行中写盘也保持规整；迁移映射扩展为支持多条历史路径 |
+| `config.json` | 已迁移为 6 组固定顺序，`cfg.*` 属性名与所有值保持不变 |
+
+**验证（源码级，未执行打包）**：用上一轮结构启动子进程，21 个配置项值全部保留；写盘后分组顺序仍为固定顺序；离屏启动主窗口读取语言/引擎/缓存路径正常；`py_compile` 通过。
+
+### 重构：JSON 配置分组（2026-11-27）
+
+按界面语义重组 `config.json` 分组，Python 侧 `cfg.*` 属性名保持不变，业务代码零改动：
+
+| 新分组 | 内容 |
+|---|---|
+| `Appearance` | 语言（主题/字体仍由 `QFluentWidgets` 分组维护） |
+| `Paths` | 输入目录、输出目录、临时缓存目录（键名 `temp_dir` → `temp_cache_dir`） |
+| `Tools` | um / ffmpeg / qmpc-mmkv-cli / um-cli-rs 可执行文件路径 |
+| `Engine` | 解密工具选择 |
+| `Conversion` | 六项三态转换选项 |
+| `TaskBehavior` | 覆盖已转换、并行转换、并行数量 |
+| `Encoding` | AAC / FDK VBR / OGG 编码设置 |
+
+| 文件 | 改动 |
+|---|---|
+| `app/common/config.py` | 重设各 `ConfigItem` 的分组/键名；新增旧版 JSON 读取与自动迁移（新键优先，旧分组在迁移写回后移除）；首启与迁移都会落盘 |
+| `config.json` | 已迁移到新结构，用户原有输入/输出目录、工具路径、缓存目录与选项值全部保留 |
+
+**验证（源码级，未执行打包）**：用旧结构配置启动子进程，12 个迁移项值全部保留；新文件分组为 `Appearance / Paths / Tools / Engine / Conversion / TaskBehavior / Encoding / QFluentWidgets`，旧 `Basic` 分组已移除；现有 `config.json` 已实际迁移；离屏启动主窗口读取语言/引擎/缓存路径正常。
+
+### 变更：临时目录改为临时缓存目录并启动清理（2026-11-27）
+
+- 设置页卡片改名为「临时缓存目录」，提示补充「启动时自动清理历史缓存」；选择目录与设置日志同步改名。
+- 默认缓存根目录改为项目 `cache/`；每次启动自动创建该目录，并只清理其中本工具生成的 `umrs-*` 任务目录 / KGM 临时数据库，不碰用户放在同目录的其他文件。
+- 清理项数写入运行日志；中英文词条同步更新，ts/qm 与 qrc 已重生成。
+
+| 文件 | 改动 |
+|---|---|
+| `app/common/config.py` | 新增 `_DEFAULT_TEMP_DIR = PROJECT_ROOT/cache`，`temp_dir` 默认值由空改为该路径 |
+| `app/common/rust_decrypt.py` | 新增 `prepare_temp_cache()`：确保根目录存在，按 `umrs-` 前缀安全清理并返回删除项数 |
+| `app/view/main_window.py` | 启动时调用 `prepare_temp_cache()`，有清理时发日志 |
+| `app/view/setting_interface.py` | 卡片名 / 提示 / 选择对话框 / 日志文案改为「临时缓存目录」；日志用 `%1` 模板保证英文模式可翻译 |
+| `app/resource/i18n/build_i18n.py`、`en_US.ts/.qm`、`zh_CN.ts/.qm`、`resource_rc.py` | 新增改名与清理日志词条并重生成资源 |
+
+**验证（源码级，未执行打包）**：临时目录测试中 `umrs-job` 与 `umrs-kgm-*.db` 被删除、`keep.txt` 保留；MainWindow 端到端启动实测清理 1 项并输出「已清理临时缓存 1 项。」；英文模式新增文案均可翻译；`py_compile` 全部通过。
+
+### 变更：设置页卡片顺序调整（2026-11-27）
+
+- 「任务行为」：`覆盖已转换` 移到最上面，其后依次为 `并行转换`、`并行数量`。
+- 「编码设置」：`FDK 编码器：使用动态码率 (VBR)` 移到 `AAC 编码器` 上面，顺序为 FFmpeg → FDK → AAC → OGG。
+
+| 文件 | 改动 |
+|---|---|
+| `app/view/setting_interface.py` | 仅调整两组 `addSettingCard` 的传入顺序，不改配置键、默认值、信号或文案 |
+
+**验证（源码级，未执行打包）**：离屏实例化并切换到设置页，卡片 y 坐标确认新顺序；`py_compile` 通过。
+
 ### 修复：「打开路径」含空格路径失效（2026-11-26）
 
 **现象**：文件路径含空格时，「打开路径」只打开了「文档」目录，没有定位到文件。

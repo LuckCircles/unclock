@@ -122,6 +122,8 @@ class TaskCard(CardWidget):
         """
         super().__init__(parent)
         self.file_path = file_path
+        # 文件大小供任务页工具栏汇总「共计大小」使用；元数据只 stat 一次
+        self.size, mtime = self._meta_values(file_path, meta)
         self._status = "pending"
         self._badge = None
         self._cover_label = None
@@ -163,7 +165,7 @@ class TaskCard(CardWidget):
         self.nameLabel.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
         # 单行省略号，避免文本换行撑高卡片导致网格行高不一致
-        self.metaLabel = CaptionLabel(self._meta_text(file_path, meta), self)
+        self.metaLabel = CaptionLabel(self._meta_text(mtime), self)
         self.metaLabel.setWordWrap(False)
         self.metaLabel.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
         self.metaLabel.setMinimumWidth(0)
@@ -181,24 +183,30 @@ class TaskCard(CardWidget):
         else:
             self.set_status("pending")
 
-    def _meta_text(self, file_path: str, meta=None) -> str:
+    @staticmethod
+    def _meta_values(file_path: str, meta=None) -> tuple[int, float | None]:
+        """取 (大小, 修改时间)；无预取元数据时只 stat 一次，失败返回空时间。"""
+        if meta is not None:
+            return meta[0], meta[1]
         try:
-            if meta is not None:
-                size, mtime = meta
-            else:
-                stats = os.stat(file_path)
-                size, mtime = stats.st_size, stats.st_mtime
-            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime))
-            return f"{format_size(size)} · {when}"
+            stats = os.stat(file_path)
+            return stats.st_size, stats.st_mtime
         except OSError:
+            return 0, None
+
+    def _meta_text(self, mtime) -> str:
+        if mtime is None:
             return ""
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime))
+        return f"{format_size(self.size)} · {when}"
 
     def update_meta(self, size, mtime):
         """刷新时同步卡片上的大小 / 修改时间（文本未变不 setText）。
 
         元数据变化不该触发整页重建；文本相同也不投递 LayoutRequest。
         """
-        text = self._meta_text(self.file_path, (size, mtime))
+        self.size = size
+        text = self._meta_text(mtime)
         if self.metaLabel.text() != text:
             self.metaLabel.setText(text)
 

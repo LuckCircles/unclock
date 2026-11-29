@@ -42,10 +42,11 @@ from ..common.cover_loader import (
     extract_cover_bytes,
 )
 from ..common.decrypt_scanner import build_input_basenames, output_source_label
+from ..common.i18n import register_retranslate_hook, translate_ui
 from ..common.logger import logger
 from ..common.media_info import guess_artist_from_name, probe_audio_info, probe_media
 from ..common.signal_bus import signalBus
-from ..common.utils import is_music_file, open_file_location
+from ..common.utils import format_size, is_music_file, open_file_location
 from ..components.cover_thumb_cache import CoverThumbCache
 from ..components.file_info_dialog import FileInfoDialog
 from ..components.grid_card_container import GridCardContainer
@@ -66,6 +67,8 @@ _MEDIA_MAX_THREADS = 2
 # 整窗重绘，此时起 ffmpeg 子进程会争 CPU/IO（实测最慢帧 147ms → 59ms）。
 # 队列只攒不丢，动画收尾后按「可见优先」恢复喂入，封面晚约 0.2s 出现。
 _MEDIA_RESUME_MS = 240
+# 空状态提示：与任务管理页同一套表情卡片样式，文案按本页动作调整
+_EMPTY_HINT = "暂无已解密文件，点击“刷新列表”，或到配置界面设置输出目录"
 
 
 def _cover_path(music_path: str) -> str:
@@ -91,7 +94,7 @@ def _scan_output(out_dir: str, input_dir: str):
     input_basenames = build_input_basenames(input_dir)
     items = []
     if not out_dir:
-        return items, input_basenames, "尚未设置输出目录，请到配置界面设置", False
+        return items, input_basenames, _EMPTY_HINT, False
     if not os.path.isdir(out_dir):
         return items, input_basenames, "输出目录不存在", False
     try:
@@ -107,7 +110,7 @@ def _scan_output(out_dir: str, input_dir: str):
         return ([], input_basenames,
                 "无法读取输出目录，请检查路径或权限（列表保持上次结果）", True)
     items.sort(key=lambda t: t[2], reverse=True)
-    return items, input_basenames, "输出目录暂无音乐文件", False
+    return items, input_basenames, _EMPTY_HINT, False
 
 
 class _ScanRunnable(QRunnable):
@@ -207,7 +210,7 @@ class DecryptedInterface(GridCardContainer):
     def __init__(self, parent=None):
         super().__init__("DecryptedInterface", parent)
         self._filter = ""
-        self._empty_msg = "输出目录暂无已解密文件"
+        self._empty_msg = _EMPTY_HINT
         self._input_basenames = set()  # 输入目录加密文件基名集合（建卡时判定来源）
         self._scan_gen = 0             # 扫描代次号：丢弃过期结果（连点刷新时旧扫描作废）
         self._scan_results = queue.SimpleQueue()  # 后台扫描结果（线程安全）
@@ -246,8 +249,9 @@ class DecryptedInterface(GridCardContainer):
         self._tag_relayoutTimer.setInterval(120)
         self._tag_relayoutTimer.timeout.connect(self._relayout)
 
-        # 工具栏：计数 + 搜索 + 分类下拉 + 刷新 / 打开目录
+        # 工具栏：计数 + 文件总大小 + 搜索 + 分类下拉 + 刷新 / 打开目录
         self.countLabel = CaptionLabel("0 个音乐文件", self)
+        self.sizeLabel = CaptionLabel("", self)
         self.searchEdit = SearchLineEdit(self)
         self.searchEdit.setPlaceholderText("搜索音乐文件")
         self.searchEdit.setFixedWidth(240)
@@ -264,6 +268,7 @@ class DecryptedInterface(GridCardContainer):
         self.btnOpenDir = TransparentPushButton(FluentIcon.FOLDER, "打开目录", self)
 
         self.toolbarLayout.addWidget(self.countLabel)
+        self.toolbarLayout.addWidget(self.sizeLabel)
         self.toolbarLayout.addStretch(1)
         self.toolbarLayout.addWidget(self.searchEdit)
         self.toolbarLayout.addWidget(self.filterCombo)
@@ -297,6 +302,8 @@ class DecryptedInterface(GridCardContainer):
         # 输出目录变更 / 一批解密结束 → 后台扫描刷新已解密列表
         signalBus.paths_changed.connect(self.refresh)
         signalBus.conversion_finished.connect(lambda *_: self.refresh())
+        # 计数与大小是动态拼接文案，语言切换后需按当前语言重建
+        register_retranslate_hook(self._retranslate_dynamic_texts)
 
         # 不在构造时建卡：本页不在首页，首次切进来再分批渐进填充——
         # 启动阶段省掉这数百张卡的构建；期间 paths_changed 触发的 refresh 会
@@ -643,6 +650,10 @@ class DecryptedInterface(GridCardContainer):
             view.sort(key=group_key)
         return view
 
+    def _retranslate_dynamic_texts(self):
+        """语言切换后重建计数与文件合计大小（动态拼接无法靠查表还原）。"""
+        self._update_count()
+
     def _update_count(self):
         """计数与空状态（条目级统计：未物化的条目同样计入）。"""
         visible = self._view
@@ -665,6 +676,16 @@ class DecryptedInterface(GridCardContainer):
         # LayoutRequest，刷新（数据未变）时无需惊动整页布局
         if self.countLabel.text() != count_text:
             self.countLabel.setText(count_text)
+        # 右侧紧邻计数显示当前列表文件大小合计；与筛选后的条目保持一致
+        size_text = (
+            translate_ui("共计 %1").replace(
+                "%1", format_size(sum(it[1] for it in visible))
+            )
+            if visible
+            else ""
+        )
+        if self.sizeLabel.text() != size_text:
+            self.sizeLabel.setText(size_text)
         if not visible:
             hint = (
                 f"未找到与“{self._filter.strip()}”匹配的文件"
@@ -755,12 +776,16 @@ class DecryptedInterface(GridCardContainer):
         # 走到这里说明结果即将被应用（页面可见，或已填充过的隐藏态刷新），
         # 标记已填充，防止 showEvent 随后再触发一次重复扫描。
         self._filled_once = True
+        # 首扫结果已应用（含空列表）：解除构造时的空提示抑制，
+        # 否则空目录会一直隐藏空状态浮层
+        self._filling = False
         refresh = self._refresh_mode
         if scan_error:
             # 目录读取失败：保留旧列表，不把已有卡片清空成「暂无文件」，
             # 也不覆盖输入基名集合。列表为空时至少把错误文案显示出来。
             self._empty_msg = empty_msg
             logger.warning("输出目录扫描失败：保留上次列表")
+            signalBus.log_emitted.emit(f"输出目录扫描失败: {empty_msg}", "warning")
             if not self._items:
                 self._update_count()
             if refresh:
@@ -769,6 +794,10 @@ class DecryptedInterface(GridCardContainer):
                 "刷新失败：无法读取输出目录，列表保持上次结果。", "warning"
             )
             return
+        # 扫描成功才记录数量；被代次校验丢弃的过期结果不会走到这里
+        signalBus.log_emitted.emit(
+            f"已扫描输出目录，发现 {len(items)} 个音乐文件", "info"
+        )
         sources_changed = input_basenames != self._input_basenames
         self._empty_msg = empty_msg
         self._input_basenames = input_basenames

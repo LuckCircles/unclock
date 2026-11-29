@@ -66,6 +66,7 @@ TRANSLATIONS: dict[str, str] = {
     "就绪": "Ready",
     "未配置": "not configured",
     "未设置": "Not set",
+    "未选择路径": "No path selected",
     "主界面": "Home",
     "任务管理": "Tasks",
     "运行日志": "Run log",
@@ -119,6 +120,9 @@ TRANSLATIONS: dict[str, str] = {
     ),
     "输出目录暂无音乐文件": "No music files in the output folder",
     "输出目录暂无已解密文件": "No decrypted files in the output folder",
+    "暂无已解密文件，点击“刷新列表”，或到配置界面设置输出目录": (
+        "No decrypted files yet. Click Refresh list, or set the output folder in Settings"
+    ),
     "输出目录扫描失败：保留上次列表": "Output folder scan failed; previous list kept",
     "刷新失败：无法读取输出目录，列表保持上次结果。": (
         "Refresh failed: cannot read the output folder; previous list kept."
@@ -126,6 +130,7 @@ TRANSLATIONS: dict[str, str] = {
     "输出目录未设置或路径不存在。": "Output folder is not set or does not exist.",
     "扫描输出目录时出错": "Error scanning the output folder",
     "输出目录扫描失败: %1": "Output folder scan failed: %1",
+    "已扫描输出目录，发现 %1 个音乐文件": "Scanned output folder: %1 music file(s) found",
     "已解密 %1": "Decrypted %1",
     "已添加 %1": "Added %1",
     "未找到与“%1”匹配的文件": "No files matching \"%1\" were found",
@@ -153,6 +158,7 @@ TRANSLATIONS: dict[str, str] = {
     ),
     "松开鼠标，添加至任务列表": "Release to add to the task list",
     "共 %1 个文件": "%1 files",
+    "已扫描输入目录，发现 %1 个加密文件": "Scanned input folder: %1 encrypted file(s) found",
     "待解密 %1": "Pending %1",
     "解密中 %1": "Decrypting %1",
     "失败 %1": "Failed %1",
@@ -164,6 +170,7 @@ TRANSLATIONS: dict[str, str] = {
     "拖入的文件均不可解密或已在列表中。": "Dropped files cannot be decrypted or are already in the list.",
     "未选择可解密的加密音乐文件。": "No decryptable encrypted music file selected.",
     "未找到可解密的加密音乐文件。": "No decryptable encrypted music file found.",
+    "未找到 %1，请在设置页指定路径": "Cannot find %1. Set its path in Settings.",
     "选择待解密文件": "Select files to decrypt",
     "移出列表": "Remove from list",
     "已移出列表: %1（文件保留，刷新后不再出现在列表）": (
@@ -201,7 +208,7 @@ TRANSLATIONS: dict[str, str] = {
     "ffmpeg 路径": "ffmpeg path",
     "qmpc-mmkv-cli 路径": "qmpc-mmkv-cli path",
     "um-cli-rs 路径": "um-cli-rs path",
-    "临时目录": "Temporary folder",
+    "临时缓存目录": "Temporary cache folder",
     "系统临时目录（未指定）": "System temporary folder (not specified)",
     "<b>选择目录</b><br/>设置加密音乐所在的输入目录": (
         "<b>Choose folder</b><br/>Set the folder containing encrypted music"
@@ -217,8 +224,8 @@ TRANSLATIONS: dict[str, str] = {
     "<b>选择文件</b><br/>指定 um_cli_rs.exe 的路径（选择 Rust 引擎时使用）": (
         "<b>Choose file</b><br/>Specify the path to um_cli_rs.exe (used when the Rust engine is selected)"
     ),
-    "<b>选择目录</b><br/>转换产生的中间文件会保存在这里；不选则使用系统临时目录": (
-        "<b>Choose folder</b><br/>Intermediate files are saved here; if unset, the system temporary folder is used"
+    "<b>选择目录</b><br/>转换产生的中间文件会保存在这里；启动时自动清理历史缓存；不选则使用系统临时目录": (
+        "<b>Choose folder</b><br/>Intermediate files are saved here; stale cache is cleared on startup; if unset, the system temporary folder is used"
     ),
     "转换设置": "Conversion",
     "对应参数: ": "Argument: ",
@@ -255,12 +262,15 @@ TRANSLATIONS: dict[str, str] = {
     "支持编码器：": "Available encoders: ",
     "选择输入目录": "Choose the input folder",
     "选择输出目录": "Choose the output folder",
+    "输入目录已切换为: %1": "Input folder changed to: %1",
+    "输出目录已切换为: %1": "Output folder changed to: %1",
     "选择 um.exe": "Select um.exe",
     "选择 ffmpeg.exe": "Select ffmpeg.exe",
     "选择 qmpc-mmkv-cli.exe": "Select qmpc-mmkv-cli.exe",
     "选择 um_cli_rs.exe": "Select um_cli_rs.exe",
-    "选择临时目录": "Choose the temporary folder",
-    "临时目录已设为: %1": "Temporary folder set to: %1",
+    "选择临时缓存目录": "Choose the temporary cache folder",
+    "临时缓存目录已设为: %1": "Temporary cache folder set to: %1",
+    "已清理临时缓存 %1 项。": "Cleaned %1 stale cache item(s).",
 
     # ===== 组件 =====
     "清空日志": "Clear log",
@@ -322,10 +332,47 @@ TRANSLATIONS: dict[str, str] = {
 
     # ===== 补全：工具检测日志 =====
     "开始工具链自动检测": "Starting toolchain auto-check",
+    "工具文件检查": "Tool file check",
+    "存在": "Present",
+    "未找到": "Not found",
+    "工具文件检查完成，开始检测版本号": "Tool file check finished; detecting versions",
     "工具链检测完成:": "Toolchain check finished:",
     "工具监测": "Tool check",
     "文件属性": "file properties",
     "命令行": "CLI",
+
+    # ===== 补全：工具自动下载 =====
+    "工具文件缺失": "Missing tool files",
+    "以下工具未找到:": "The following tools were not found:",
+    "自动下载将从官方发布页获取文件并放入 tools 目录；手动选择将跳转到配置界面。": (
+        "Auto download fetches files from the official release pages into the tools "
+        "folder; manual selection opens Settings"
+    ),
+    "自动下载": "Auto download",
+    "手动选择": "Choose manually",
+    "开始自动下载缺失工具。": "Starting automatic download of missing tools.",
+    "国内源加速": "domestic mirror",
+    "官方源直连": "official source",
+    "下载中": "Downloading",
+    "正在获取发布信息": "Fetching release info",
+    "正在探测下载线路…": "Probing download routes...",
+    "正在下载": "Downloading",
+    "正在解压并安装": "Extracting and installing",
+    "工具下载完成: %1": "Tool downloaded: %1",
+    "工具下载失败: %1": "Tool download failed: %1",
+    "已安装工具: %1": "Installed tool: %1",
+    "正在下载缺失工具，请稍候…": "Downloading missing tools, please wait...",
+    "下载中断，正在重试…": "Download interrupted, retrying...",
+    "取消下载": "Cancel download",
+    "正在取消…": "Cancelling...",
+    "已取消": "Cancelled",
+    "已取消下载": "Download cancelled",
+    "已取消下载，可关闭窗口。": "Download cancelled. You can close this window.",
+    "共计 %1": "Total %1",
+    "剩余 %1 秒": "%1 s remaining",
+    "等待中…": "Waiting...",
+    "下载结束，可关闭窗口。": "Download finished. You can close this window.",
+    "完成": "Done",
 
     # ===== 补全：解密流程日志与提示（数字归一模板） =====
     "已跳过 %1 个非加密文件。": "Skipped %1 non-encrypted file(s).",

@@ -23,8 +23,19 @@ class SignalBus(QObject):
     log_emitted = Signal(str, str)          # message, level
     toast_requested = Signal(str, str)      # message, level（请求首页弹 InfoBar 浮层）
 
-    # ===== 工具检测（service → home） =====
+    # ===== 工具检测（service → home / main window） =====
     tools_detected = Signal(object)           # ToolsReport（见 service/tool_detector.py）
+    # 单个工具的检查/版本结果：key, version, ready, source（逐卡回填，不等整批完成）
+    tool_status = Signal(str, str, bool, str)
+    # 检测结束时缺失的工具 key 列表（service → main window，弹出下载提示）
+    tools_missing = Signal(object)
+    # 单个工具下载进度：key, 详情文案, 百分比(0-100), 速度(B/s), 剩余秒数(-1=未知)
+    # （service → main window → 弹窗；速度与剩余时间显示在进度条右侧）
+    tool_download_progress = Signal(str, str, int, float, int)
+    # 整批下载结果：dict[key] = (success, path, message)
+    tool_download_done = Signal(object)
+    # 设置页手动指定工具路径后触发重新检测（view → main window → service）
+    tool_paths_changed = Signal()
 
     # ===== 路径变更 / 队列管理 =====
     paths_changed = Signal()                # 输入/输出目录变更

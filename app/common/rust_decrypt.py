@@ -372,6 +372,37 @@ def finalize_output(
     return str(target), False
 
 
+def prepare_temp_cache(temp_dir: str) -> int:
+    """确保临时缓存根目录存在，并清理本工具残留；返回清理项数。
+
+    只处理名字以 ``umrs-`` 开头的条目（解密任务目录、KGM 临时数据库），
+    不碰用户放在同一目录下的其他文件；重复调用安全。
+    """
+    if not temp_dir:
+        return 0
+
+    root = Path(temp_dir).expanduser()
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        entries = list(root.iterdir())
+    except OSError:
+        return 0
+
+    removed = 0
+    for entry in entries:
+        if not entry.name.startswith("umrs-"):
+            continue
+        try:
+            if entry.is_symlink() or not entry.is_dir():
+                entry.unlink(missing_ok=True)
+            else:
+                shutil.rmtree(entry)
+        except OSError:
+            continue
+        removed += 1
+    return removed
+
+
 def cleanup_temp(tmp_dir: str) -> None:
     """清理临时目录（含旁路封面 / 元信息），支持重复调用。"""
     if not tmp_dir:

@@ -58,6 +58,22 @@ class EvenFlowLayout(AdaptiveFlowLayout):
         self._last_count = -1
         self._last_hfw_width = -1
         self._last_hfw_height = 0
+        # FLIP 位移动画期间冻结几何写入：动画逐帧 setGeometry 才是权威，
+        # 这段时间内任何 LayoutRequest 都不得把卡片拉回布局终点（"闪回"根因）。
+        self._geometry_locked = False
+
+    def set_geometry_locked(self, locked: bool):
+        """冻结/解冻布局的几何写入（只挡 move=True，高度查询仍可用）。
+
+        冻结期间 ``_doLayout`` 仍返回缓存高度（滚动条高度稳定），但不触碰
+        任何 item 几何——FLIP 动画的逐帧插值独占几何所有权。解冻时标脏，
+        下一次布局请求按最新视口重算一次，保证动画收尾后几何精确对齐。
+        """
+        if self._geometry_locked == locked:
+            return
+        self._geometry_locked = locked
+        if not locked:
+            self._geo_dirty = True
 
     def invalidate(self):
         """标记几何脏：下次 _doLayout 必须全量重算（数量变化/外部失效）。"""
@@ -91,6 +107,9 @@ class EvenFlowLayout(AdaptiveFlowLayout):
         缓存宽度→高度，避免 QScrollArea 重复查询时反复遍历全部 item。
         """
         n = len(self._items)
+        if move and self._geometry_locked:
+            # FLIP 动画期间：几何由逐帧插值独占，布局只保留高度查询结果
+            return self._last_height
         if move:
             # 真实布局：rect 未变、未脏、item 数未变 → 几何已应用，直接复用
             if (not self._geo_dirty and rect == self._last_layout_rect

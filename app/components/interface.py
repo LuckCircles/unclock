@@ -44,7 +44,7 @@ class Interface(QWidget):
         self.vLayout.setAlignment(Qt.AlignTop)
         self.scrollArea.setWidget(self.view)
         self.scrollArea.setWidgetResizable(True)
-        # 让滚动区背景透明，融入 MSFluentWindow 的主题背景色，
+        # 让滚动区背景透明，融入主窗口的主题背景色，
         # 避免内容区出现与窗口不一致的白色/深色分层色块
         self.scrollArea.enableTransparentBackground()
         self.pageLayout.addWidget(self.scrollArea, 1)
