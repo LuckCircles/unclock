@@ -18,7 +18,7 @@
 （同公式、同取偶规则），保证基类以为的列数 == 布局实际摆出的列数。
 """
 from PySide6.QtCore import QPoint, QRect, QSize
-from PySide6.QtWidgets import QLayoutItem, QWidgetItem
+from PySide6.QtWidgets import QLayout, QLayoutItem, QWidgetItem
 
 from qfluentwidgets import AdaptiveFlowLayout
 
@@ -74,6 +74,11 @@ class EvenFlowLayout(AdaptiveFlowLayout):
         self._geometry_locked = locked
         if not locked:
             self._geo_dirty = True
+            # Qt 层也必须失效：只标自定义 _geo_dirty 时，QLayout.activate()
+            # 仍认为布局有效而短路，_doLayout(move=True) 根本不会被调用——
+            # 卡片停留在 FLIP 插值中途 / 旧列几何（实测宽屏还原后 row51+
+            # y=6808，终态应 3774），表现即「切换窗口后卡片卡在错位处」。
+            QLayout.invalidate(self)
 
     def invalidate(self):
         """标记几何脏：下次 _doLayout 必须全量重算（数量变化/外部失效）。"""

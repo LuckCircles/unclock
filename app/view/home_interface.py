@@ -29,12 +29,13 @@ from ..components.path_card import PathCard
 from ..components.version_card import VersionCard
 
 # 四张工具检测卡片右下角分享按钮对应的官方网站 / 官方仓库。
-# 来源：um CLI 官方仓库（用户 2026-11-09 指定）、FFmpeg 官网、
+# 来源：um CLI 官方仓库（用户 2026-11-09 指定）、Jellyfin ffmpeg 仓库发布页
+# （项目内置 tools/ffmpeg.exe 来自 jellyfin/jellyfin-ffmpeg，用户 2026-11-30 指定）、
 # docs/qmpc-mmkv-使用教程.md（官方仓库）、um-conv 设置页给出的
 # lib_um_crypto_rust 发布页。换网址只改这一处。
 TOOL_HOMEPAGES = {
     "um": "https://git.um-react.app/um/cli",
-    "ffmpeg": "https://ffmpeg.org/",
+    "ffmpeg": "https://github.com/jellyfin/jellyfin-ffmpeg/releases",
     "qmpc": "https://git.um-react.app/um/qmpc-mmkv",
     "um_cli_rs": "https://git.um-react.app/um/lib_um_crypto_rust/releases/",
 }

@@ -525,17 +525,30 @@ class DecryptedInterface(GridCardContainer):
         return None
 
     def _ensure_all_media(self):
-        """为所有条目补探测（扫描完成后调用；已探测的命中缓存直接跳过）。
+        """为所有条目补探测（仅「歌手名/专辑名」归类时调用）。
 
-        全量只按普通优先级排队：让封面最终全部加载完（也保证归类排序随
-        时可用），但不抢当前屏幕的带宽——pump 永远先取 urgent 队列，
-        屏幕内的条目由 _on_visible_items / _prioritize_visible_items 提权。
+        归类排序需要每首歌的标签，此时才值得付全量 ffmpeg 的成本；已探测
+        的命中缓存直接跳过。全量只按普通优先级排队，不抢当前屏幕的带宽。
         """
         for it in self._items:
             self._ensure_media(it, pump=False)
         # 再提权一次可见项：列表刚重建、物化钩子可能尚未触发时兜底，
         # 确保「可见优先」不依赖钩子时序。
         self._prioritize_visible_items()
+        self._pump_media()
+
+    def _ensure_visible_media(self):
+        """列表重建后只登记当前视口条目（懒加载路径的默认策略）。
+
+        旧实现在这里直接全量排队，3000 首按单文件约 254ms / 2 线程要跑数
+        分钟，期间 CPU/IO 一直被占；而标签只有切换归类才用得到，封面由
+        _on_visible_items / _apply_cover 在滚到时按需补齐。视口条目用当前
+        _view 过滤，避免旧布局残留的条目（已删除文件）被重新登记。
+        """
+        valid = set(getattr(self, "_view", ()) or ())
+        for it in reversed(self.visible_items()):
+            if it in valid:
+                self._ensure_media(it, priority=True, pump=False)
         self._pump_media()
 
     def _prune_media_queue(self):
@@ -835,10 +848,11 @@ class DecryptedInterface(GridCardContainer):
         # 重建后排队项可能属于已被删掉的旧文件：清掉，别让它们挡住当前
         # 屏幕的封面（在途的两个任务跑完自然作废，无需也不能取消）
         self._prune_media_queue()
-        # 扫描完成即启动后台全量补探测：封面最终全部加载完（归类排序也随时
-        # 可用），但当前屏幕的条目已由 _on_visible_items 提到 urgent 队首，
-        # 先出图、其余排队慢慢补——即「懒加载 + 可见优先 + 后台补齐」。
-        self._ensure_all_media()
+        # 只补探测当前视口：单文件 ffmpeg 约 254ms，千级列表全量预热要占满
+        # 2 个线程数分钟。标签只在「歌手名/专辑名」归类时真正需要（切换时
+        # _on_filter_changed 会调 _ensure_all_media），封面由滚动物化时的
+        # _apply_cover / _on_visible_items 按需补齐，不在这里提前跑全量。
+        self._ensure_visible_media()
 
     def _on_search(self, text):
         self._filter = text

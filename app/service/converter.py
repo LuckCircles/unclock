@@ -59,6 +59,11 @@ _TRISTATE = {"否": False, "是": True, "默认": None}
 # 单文件处理超时（毫秒）：超过即 kill 进程、标记失败并跳过，防止卡死整个队列
 _FILE_TIMEOUT_MS = 120_000
 
+# 进程逐行输出是否写 DEBUG 日志。批量解密时 um 每文件刷几十行，日志 sink
+# 是同步写盘（app.log），逐行 logger.debug 会放大 I/O；成功/失败行仍照常
+# 经 signalBus 回填日志页，排障时可临时把此开关置 True。
+_DEBUG_PROCESS_OUTPUT = False
+
 # Windows 空闲优先级：OpenProcess(PROCESS_SET_INFORMATION) + SetPriorityClass
 _PROCESS_SET_INFORMATION = 0x0200
 _IDLE_PRIORITY_CLASS = 0x00000040
@@ -448,7 +453,8 @@ class UnlockMusicConverter(QObject):
         for line in text.replace("\r", "\n").splitlines():
             if not line.strip():
                 continue
-            logger.debug(f"{self._engine} 输出: {line}")
+            if _DEBUG_PROCESS_OUTPUT:
+                logger.debug(f"{self._engine} 输出: {line}")
             lower = line.lower()
             if "conversion failed" in lower or "run app failed" in lower:
                 job.saw_failure = True

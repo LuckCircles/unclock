@@ -22,6 +22,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 from .task_planner import QMC_SUFFIXES
@@ -44,6 +45,15 @@ _DEMUXER_EXT = {
     "asf": ".wma",
 }
 _RE_INPUT = re.compile(r"(?m)^Input #0, ([^,\r\n]+)")
+
+# KGM v5 密钥库缓存：同一会话里 KGMusicV3.db 基本不变，但旧实现每解密一个
+# v5 文件都要「探测库是否加密 → 可能解密临时库 → 全表 fetchall → 线性查找」。
+# 按 (db 路径, mtime_ns) 缓存整张 audioHash→EncryptionKey 映射，文件变化即失效；
+# 有上限防止用户切换多个配置目录时无限增长。锁内完成首次加载，避免并发
+# 解密时多个线程同时重复起子进程。
+_KGM_V5_CACHE: dict[tuple[str, int], dict[str, str]] = {}
+_KGM_V5_CACHE_MAX = 4
+_KGM_V5_LOCK = threading.Lock()
 
 
 class RustEngineError(RuntimeError):
@@ -255,13 +265,8 @@ def _fetch_musicex_ekey(qmpc_path: str, media_filename: str, retries: int = 5) -
     raise RustEngineError("qmpc 重试后仍未取得 ekey")
 
 
-def _kgm_v5_key(audio_hash: str, rust_path: str, temp_dir: str = "") -> str:
-    """从酷狗本地 KGMusicV3.db 读取 audioHash → EncryptionKey。"""
-    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-    db_path = Path(appdata) / "Kugou8" / "KGMusicV3.db"
-    if not db_path.is_file():
-        raise RustEngineError(f"未找到酷狗本地密钥库：{db_path}")
-
+def _load_kgm_v5_keys(db_path: Path, rust_path: str, temp_dir: str) -> dict[str, str]:
+    """探测/必要时解密酷狗密钥库，一次性返回整张 audioHash→密钥映射。"""
     read_path = db_path
     temp_db: Path | None = None
     try:
@@ -305,9 +310,30 @@ def _kgm_v5_key(audio_hash: str, rust_path: str, temp_dir: str = "") -> str:
         if temp_db is not None:
             temp_db.unlink(missing_ok=True)
 
-    for key_id, value in rows:
-        if str(key_id) == audio_hash and value:
-            return str(value)
+    return {str(key_id): str(value) for key_id, value in rows if value}
+
+
+def _kgm_v5_key(audio_hash: str, rust_path: str, temp_dir: str = "") -> str:
+    """从酷狗本地 KGMusicV3.db 读取 audioHash → EncryptionKey（带进程级缓存）。"""
+    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    db_path = Path(appdata) / "Kugou8" / "KGMusicV3.db"
+    if not db_path.is_file():
+        raise RustEngineError(f"未找到酷狗本地密钥库：{db_path}")
+
+    cache_key = (str(db_path), db_path.stat().st_mtime_ns)
+    with _KGM_V5_LOCK:
+        keys = _KGM_V5_CACHE.get(cache_key)
+        if keys is None:
+            keys = _load_kgm_v5_keys(db_path, rust_path, temp_dir)
+            _KGM_V5_CACHE[cache_key] = keys
+            if len(_KGM_V5_CACHE) > _KGM_V5_CACHE_MAX:
+                oldest = next(iter(_KGM_V5_CACHE))
+                if oldest != cache_key:
+                    del _KGM_V5_CACHE[oldest]
+
+    value = keys.get(str(audio_hash))
+    if value:
+        return value
     raise RustEngineError(f"酷狗密钥库中找不到 audioHash={audio_hash} 对应的密钥")
 
 

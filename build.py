@@ -156,7 +156,7 @@ def build_command(version: str) -> list[str]:
         "--follow-imports",
         "--enable-plugins=pyside6",
         "--include-package-data=qfluentwidgets",
-        #"--windows-console-mode=disable",
+        "--windows-console-mode=disable",
         f"--windows-icon-from-ico={ICON_PATH}",
         "--windows-company-name=unclock",
         f"--windows-product-name={APP_NAME}",

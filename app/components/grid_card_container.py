@@ -71,6 +71,11 @@ from ..common.logger import logger
 from .empty_status import EmptyStatusWidget
 from .flow_layout_ex import EvenFlowLayout, calc_cards_per_row
 
+# 网格热路径诊断日志开关。滚动跨行、列数切换时这些 debug 行会逐帧同步写
+# app.log，且 f-string 在调用前就已完成拼接；默认关闭，排查布局问题时临时
+# 置 True 即可恢复原有诊断输出。
+_PERF_LOG = False
+
 # 网格布局参数：卡片最小宽 + 水平间距，用于计算列数。
 # 列数取偶（2/4/6…）并随窗口宽度自适应：视口每多容纳一列（≥_CARD_MIN_W）
 # 就加列；卡片始终拉伸填满整行，两侧不留空白。
@@ -180,6 +185,12 @@ class GridCardContainer(QWidget):
         self._pos_of = {}       # item → 当前 _view 中的位置（回收定位）
         self._last_view = None  # 上次重排的视图（视图+列数均未变则短路）
         self._last_visible_items = None  # 上次通知子类的「屏幕内」条目（内容变化才再通知）
+        # 分帧物化的续传是否已排队：尺寸变化每帧都会调用物化，若不防重入
+        # 会投递多条续传链，又退化成建卡风暴（连续切换卡顿的根因）。
+        self._materialize_queued = False
+        # 锚定滚动位置期间忽略 scroll 回调对 FLIP 的收敛：锚定是重排的
+        # 一部分，不是用户滚动，不该打断刚登记的位移动画。
+        self._anchor_in_progress = False
 
         # 视口 resize 重排防抖：拖拽缩放期间合并连续事件，停下后重排一次
         self._relayoutTimer = QTimer(self)
@@ -387,6 +398,11 @@ class GridCardContainer(QWidget):
             # 初始化看起来「无滚动条 / 滚不动」。几何必须立即到位；动画由
             # _queue_relayout_motion 登记，等尺寸稳定后再播一次。
             if cols_changed:
+                # 先起计时器再重排：让 _relayout_lazy 从第一轮 Resize 起就
+                # 知道「尺寸仍在变化」，跳过昂贵的大预算物化。连续点击
+                # 最大化时若每轮首帧都建满视口（84 张 ≈ 300ms），会累积
+                # 成建卡风暴——闪屏 + 卡顿的直接来源。
+                self._motionTimer.start()
                 self._relayoutTimer.stop()
                 self._relayout()
                 self._relayoutTimer.start()
@@ -411,12 +427,47 @@ class GridCardContainer(QWidget):
             return False
 
     def _on_motion_timeout(self):
-        """视口尺寸稳定后播放列数切换 FLIP（两页共用同一入口）。"""
+        """视口尺寸稳定后补齐视口并播放列数切换 FLIP（两页共用入口）。"""
         geo = self._pending_motion_geo
         self._pending_motion_geo = None
         if not geo or not self.isVisible() or self._window_iconified():
+            # 页面在动画等待期被隐藏 / 最小化：First 作废，几何已在重排时
+            # 立即收敛。懒加载页仍需补一次物化——否则恢复后视口停在旧的
+            # 占位格范围，用户要滚一下滚轮才看到卡片。
+            self._settle_lazy_visible()
             return
+        # 尺寸变化期间刻意跳过了大预算物化（见 _relayout_lazy），现在尺寸
+        # 已稳定：先一次填满视口，再让 FLIP 有真实卡片可插值。顺序不能
+        # 反过来——先播动画会让 newcomers 全部走极淡补位，看不到位移。
+        self._settle_lazy_visible()
         self._play_relayout_motion(geo)
+
+    def _settle_lazy_visible(self):
+        """FLIP 收敛后补齐懒加载页的视口物化（即时页为空操作）。
+
+        列数切换时 scrollContent 高度从「全屏少数行」变为「正常多数行」，
+        QScrollArea 的滚动条 range / value 在事件循环里异步收敛；重排当帧
+        的 ``_materialize_visible()`` 依据的是收敛前的滚动状态，视口下半部
+        会留下未物化的占位格——用户即见「还原后卡片卡在上方一大片空白，
+        滚动一下滚轮才恢复」（滚动触发 ``_on_lazy_scroll`` 重新物化）。
+        动画收敛 / 被跳过后主动做一次等价补齐，消除这个时序窗口。
+
+        传入``budget=len(self._view)`` 表示不按滚动分帧预算截断：窗口切换
+        是一次性静态重排，视口内可能有几十上百个占位格；沿用滚动的 6 张/帧
+        会让补齐拖到数百毫秒，期间大片空白——正是「切换窗口卡住」的成因。
+        本方法只在尺寸落定后调用，连续 Resize 期间由 ``_relayout_lazy``
+        刻意跳过物化，避免反复建卡形成闪屏与卡顿。
+        """
+        if not self.lazy_fill or not self._view:
+            return
+        # 补物化不引入第二套入场动画：几何对齐交给 activate，呈现仍由
+        # 重排路径的 newcomers 淡入（或 FLIP）统一负责。
+        prev = self._suppress_materialize_fade
+        self._suppress_materialize_fade = True
+        try:
+            self._materialize_visible(stagger=False, budget=len(self._view))
+        finally:
+            self._suppress_materialize_fade = prev
 
     def _queue_relayout_motion(self, old_geo: dict):
         """登记 FLIP 的 First 快照，等窗口尺寸稳定后统一播放一次。
@@ -556,12 +607,22 @@ class GridCardContainer(QWidget):
         targets = self._visible_grid_cards()
         if not targets:
             return
+        # 列数减少（最大化 → 正常）时，同一张卡片在旧 6 列布局里的 x 可能
+        # 远超新视口宽度。若照常 Invert，它会先被放到视口外，动画前段整屏
+        # 只剩占位格——用户即见「一小段黑屏空档」。这类卡片改走短淡入
+        # （从 _RELAYOUT_FADE_MIN 起步，始终可见），位移仍由旧位置仍在
+        # 视口内的卡片承担，动画感不丢。
+        vp_w = max(self.scrollArea.viewport().width(), 0)
+        y0 = self.scrollArea.verticalScrollBar().value()
+        y1 = y0 + self.scrollArea.viewport().height()
         pairs, newcomers = [], []
         for card in targets:
             end = QRect(card.geometry())
             start = old_geo.get(card)
-            if start is None:
-                newcomers.append(card)      # 列数变化后新进入视口
+            if (start is None
+                    or start.right() <= 0 or start.left() >= vp_w
+                    or start.bottom() <= y0 or start.top() >= y1):
+                newcomers.append(card)      # 列数变化后新进入视口 / 旧位置在视口外
             elif start != end:
                 pairs.append((card, start, end))
         if not pairs and not newcomers:
@@ -656,6 +717,9 @@ class GridCardContainer(QWidget):
         self.gridLayout.set_geometry_locked(False)
         self.gridLayout.activate()
         self._remember_geometry(self._grid_cols)
+        # 滚动条 range 在事件循环中异步收敛，补一次物化消除「还原后卡片
+        # 卡在上方、滚动一下才恢复」的时序窗口（即时页为空操作）。
+        self._settle_lazy_visible()
         anim.deleteLater()
 
     def _cancel_relayout_motion(self):
@@ -694,11 +758,12 @@ class GridCardContainer(QWidget):
             self.scrollContent.resize(self.scrollContent.width(), h)
         vp = self.scrollArea.viewport()
         sb = self.scrollArea.verticalScrollBar()
-        logger.debug(
-            f"[pin] rows={rows} need_h={h} content={self.scrollContent.height()} "
-            f"vp={vp.width()}x{vp.height()} sb=({sb.minimum()},{sb.maximum()}) "
-            f"cols={self._grid_cols}"
-        )
+        if _PERF_LOG:
+            logger.debug(
+                f"[pin] rows={rows} need_h={h} content={self.scrollContent.height()} "
+                f"vp={vp.width()}x{vp.height()} sb=({sb.minimum()},{sb.maximum()}) "
+                f"cols={self._grid_cols}"
+            )
 
     def _relayout(self):
         """按视口宽度计算列数并重排（即时页 / 任务管理）。
@@ -787,10 +852,34 @@ class GridCardContainer(QWidget):
         old_geo = (self._snapshot_visible_geometry()
                    if cols_changed and old_cols and not self._filling
                    else {})
+        # 列数变化时按「视口中心对应的条目」锚定滚动位置。旧实现保持 value
+        # 不变：6 列滚到中部看到 item≈168，切到 2 列同一 value 却落到
+        # item≈56，旧缓存卡全部跑到视口外，只能逐帧重建——这正是还原后
+        # 黑屏空档与连续切换建卡风暴的共同根源。锚定后同一批条目留在屏上，
+        # 缓存直接复用。
+        anchor_item = None
+        if cols_changed and old_cols and view:
+            sb_now = self.scrollArea.verticalScrollBar()
+            stride = _ROW_H + _V_SPACING
+            center_y = sb_now.value() + self.scrollArea.viewport().height() / 2
+            anchor_item = min(int(center_y / stride) * old_cols, len(view) - 1)
         self._grid_cols = cols
         if same:
-            # 列表相等 + 列数不变：网格位置本就正确，不摘不挂
-            self._materialize_visible()
+            # 列表相等 + 列数不变：网格位置本就正确，不摘不挂。
+            changing = self._motionTimer.isActive()
+            # 尺寸仍在变化：几何与滚动锚定已收敛，但滚动条 range 还在
+            # 异步追赶，此刻按视口范围建卡会建到马上被锚定换掉的位置，
+            # 逐帧重复即「闪屏 + 卡顿」。物化统一交给 _on_motion_timeout
+            # 在尺寸稳定、锚定完成后做一次；由于锚定保留了同一批条目，
+            # 视口内旧缓存卡仍可见，等待期不会出现黑屏。
+            prev_suppress = self._suppress_materialize_fade
+            if changing:
+                self._suppress_materialize_fade = True
+            try:
+                if not changing:
+                    self._materialize_visible(budget=len(self._view))
+            finally:
+                self._suppress_materialize_fade = prev_suppress
             self._update_count()
             return
 
@@ -821,23 +910,38 @@ class GridCardContainer(QWidget):
         finally:
             self.scrollArea.setUpdatesEnabled(True)
         self._last_view = list(view)
+        if anchor_item is not None:
+            # range 在 _pin_content_height 之后才由 QScrollArea 异步收敛，
+            # 直接 setValue 可能被旧 maximum 钳住；投递到下一轮事件循环
+            # 再锚定，并在动画稳定后由 _on_motion_timeout 复核一次。
+            QTimer.singleShot(
+                0, lambda it=anchor_item, c=cols: self._apply_scroll_anchor(it, c)
+            )
         # 列数变化后新进入视口的条目由 FLIP 的 newcomers 统一短淡入；
         # 此刻物化若再排一轮短淡入，会被动画开头的 _cancel_fade_in 掐断，
         # 新卡片瞬间全显——与没有物化步骤的任务页观感不一致。临时抑制后
         # 恢复原标志，刷新 / 内部重建的呈现契约不受影响。
+        changing = self._motionTimer.isActive()
         prev_suppress = self._suppress_materialize_fade
-        if cols_changed and old_geo:
+        if (cols_changed and old_geo) or changing:
             self._suppress_materialize_fade = True
         try:
-            self._materialize_visible()
+            # 系统动画逐帧 Resize 期间不做大预算物化：列数每帧都在变，
+            # 锚定后的视口条目也随之变化，此刻建的卡会被下一帧全部作废，
+            # 累积成建卡风暴（单次峰值上百毫秒）。稳定后由
+            # _on_motion_timeout 一次补齐即可。黑屏问题由「条目锚定」
+            # 解决——同一批文件仍在屏上，缓存卡直接复用，无需等待建卡。
+            if not changing:
+                self._materialize_visible(budget=len(self._view))
         finally:
             self._suppress_materialize_fade = prev_suppress
         sb = self.scrollArea.verticalScrollBar()
-        logger.debug(
-            f"[relayout_lazy] cols={cols} rows={(len(view)+cols-1)//cols} "
-            f"view={len(view)} sb=({sb.minimum()},{sb.maximum()}) "
-            f"cols_changed={cols_changed} filling={self._filling}"
-        )
+        if _PERF_LOG:
+            logger.debug(
+                f"[relayout_lazy] cols={cols} rows={(len(view)+cols-1)//cols} "
+                f"view={len(view)} sb=({sb.minimum()},{sb.maximum()}) "
+                f"cols_changed={cols_changed} filling={self._filling}"
+            )
         self._update_count()
         # 缓存本次收敛后的几何（即时页 / 懒加载页同入口，行为一致）
         self._remember_geometry(cols)
@@ -1187,10 +1291,41 @@ class GridCardContainer(QWidget):
                 self._cancel_fade_in()
             # 滚动期间物化/回收会 activate() 布局，必须先把位移动画收敛，
             # 否则布局会覆盖逐帧插值，或把停在半路的卡片重新排布。
-            self._cancel_relayout_motion()
+            # 列数切换后的锚定 setValue 也走这里，但它属于重排的一部分，
+            # 不是用户滚动，不应打断刚登记的 FLIP。
+            if not self._anchor_in_progress:
+                self._cancel_relayout_motion()
             self._materialize_visible(stagger=False)
 
-    def _materialize_visible(self, stagger: bool = True):
+    def _continue_materialize(self, stagger: bool, budget):
+        """分帧物化续传入口：清掉排队标记后从断点继续。"""
+        self._materialize_queued = False
+        self._materialize_visible(stagger, budget)
+
+    def _apply_scroll_anchor(self, item_index: int, cols: int):
+        """列数变化后把锚定条目带回视口中心（QScrollArea range 收敛后调用）。"""
+        if cols <= 0 or not self._view:
+            return
+        sb = self.scrollArea.verticalScrollBar()
+        stride = _ROW_H + _V_SPACING
+        target = int(
+            (item_index // cols) * stride
+            - self.scrollArea.viewport().height() / 2
+        )
+        target = max(0, min(target, sb.maximum()))
+        if sb.value() != target:
+            self._anchor_in_progress = True
+            try:
+                sb.setValue(target)
+            finally:
+                # QScrollArea 的 range / value 会在事件循环里再收敛一次，
+                # 那次 valueChanged 同属锚定余波，不能让它打断 FLIP。
+                QTimer.singleShot(0, self._clear_anchor_flag)
+
+    def _clear_anchor_flag(self):
+        self._anchor_in_progress = False
+
+    def _materialize_visible(self, stagger: bool = True, budget=None):
         """把视口覆盖行（上下各预载 _LAZY_PRELOAD_ROWS 行）的占位格替换为真实卡片。
 
         未进过视口的条目始终保持占位格——千级文件也只维护几十张真实卡片，
@@ -1199,6 +1334,12 @@ class GridCardContainer(QWidget):
         ``replay_fade_in`` 统一做整屏同步脉冲（避免重建后的卡片又自上而下
         铺开一遍）。标志必须覆盖**全部**物化入口——``_relayout_lazy`` 内部
         也会调用本方法，只改 ``_replace_cards`` 里的显式调用会漏掉它。
+
+        ``budget`` 控制单帧新建卡片预算：``None``（默认）用滚动预算
+        ``_MATERIALIZE_MAX_NEW``，高速滚动逐批续传保帧率；显式传入不小于
+        视图长度的预算表示**一次填满视口**，用于最大化/还原这类静态切换
+        ——不留数百毫秒空白（旧实现沿用滚动预算，84 格要分 14 帧才补齐，
+        用户即见「切换窗口后卡片卡住不动」）。
         """
         if not self._view or not self._grid_cols:
             return
@@ -1214,20 +1355,26 @@ class GridCardContainer(QWidget):
         )
         changed = False
         new_cards = []
-        budget_left = _MATERIALIZE_MAX_NEW
+        budget_left = _MATERIALIZE_MAX_NEW if budget is None else budget
         for pos in range(first_row * cols, (last_row + 1) * cols):
             if pos >= len(self._view):
                 break
             item = self._view[pos]
             if item in self._card_cache:
                 continue
-            if budget_left <= 0:
+            if budget_left is not None and budget_left <= 0:
                 # 单帧建卡预算用尽：余下行下帧续传（本方法重入时已物化
                 # 条目自然跳过，从断点继续）。滚动每帧建卡开销被压进
-                # 帧预算，长列表高速滚动不再逐批顿挫。
-                QTimer.singleShot(0, lambda: self._materialize_visible(stagger))
+                # 帧预算，长列表高速滚动不再逐批顿挫。尺寸变化期间每帧
+                # 都会重入，必须防重入，否则堆积多条续传链又变成建卡风暴。
+                if not self._materialize_queued:
+                    self._materialize_queued = True
+                    QTimer.singleShot(
+                        0, lambda: self._continue_materialize(stagger, budget)
+                    )
                 break
-            budget_left -= 1
+            if budget_left is not None:
+                budget_left -= 1
             self._spacer_at.pop(item, None)
             card = self._reuse_card(item)   # 优先复用回收卡片
             if card is None:
@@ -1245,17 +1392,25 @@ class GridCardContainer(QWidget):
             new_cards.append((pos, card))
             changed = True
         # 视口外卡片回收为占位格：常驻卡片数始终与可见范围相当
-        recycled = self._recycle_offscreen(first_row, last_row)
+        # 尺寸变化期间列数在几帧内连续跳变（6→4→2），此刻回收会把刚
+        # 按旧列缓存的卡片逐个 replace_item 并触发全量布局，单次峰值
+        # 上百毫秒；缓存多留几帧无妨，稳定后 _on_motion_timeout 的补齐
+        # 会统一回收到正确范围。
+        recycled = (False if self._motionTimer.isActive()
+                    else self._recycle_offscreen(first_row, last_row))
         if changed or recycled:
             # replace_item 通常不置脏（几何未变），activate 短路返回近乎零开销；
             # 仅当旧几何无效（初始化铺格前）被标脏时才全量收敛，保证任意时刻
             # 网格几何已是最终值（后续 LayoutRequest 零位移）。
             self.gridLayout.activate()
-            logger.debug(
-                f"[materialize] rows={first_row}-{last_row} changed={changed} "
-                f"recycled={recycled} new={len(new_cards)} cache={len(self._card_cache)} "
-                f"dirty={self.gridLayout._geo_dirty} dt={(time.perf_counter()-t0)*1000:.1f}ms"
-            )
+            if _PERF_LOG:
+                logger.debug(
+                    f"[materialize] rows={first_row}-{last_row} changed={changed} "
+                    f"recycled={recycled} new={len(new_cards)} "
+                    f"cache={len(self._card_cache)} "
+                    f"dirty={self.gridLayout._geo_dirty} "
+                    f"dt={(time.perf_counter()-t0)*1000:.1f}ms"
+                )
             if not self._suppress_materialize_fade and new_cards:
                 # 几何收敛后再挂透明度效果：新建卡片错峰淡入。
                 # 顺序以「当前可见区域」为起点（区内仍自上而下），视口外上下

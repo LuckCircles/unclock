@@ -11,6 +11,142 @@
 > 「刷新 = 屏幕闪一次、卡片位置与内容均不变」的契约。新契约为
 > **「刷新后列表回到顶部，卡片从第一张开始自上而下逐张刷新」**。
 
+### 修复：重复子进程 / 全量预探测 / 日志热路径（2026-11-30）
+
+**基线（新增 `cache/bench_three_hotspots.py`，源码级实测）**：40 次 KGM v5 查询 = 40 次子进程 + 40 次 SQLite 连接；列表重建给 2000 个条目全量排队；300 条日志 = 300 次 `appendHtml` / 约 70ms；800 行进程输出 = 800 次 DEBUG 写盘准备。
+
+**修复**：
+
+- `app/common/rust_decrypt.py`：拆出 `_load_kgm_v5_keys()` 一次取全表，按 `(db 路径, mtime_ns)` 缓存 `audioHash → EncryptionKey`（上限 4 项、锁内首次加载，库变化自动失效）。消除每个 v5 文件重复「探测是否加密 → 解密临时库 → 全表扫描」。
+- `app/view/decrypted_interface.py`：新增 `_ensure_visible_media()` 并在扫描重建路径替换 `_ensure_all_media()`；只登记视口内且仍属于当前 `_view` 的条目。全量探测收归「歌手名/专辑名」归类切换（原路径保留），封面由滚动钩子 / `_apply_cover` 按需补齐。
+- `app/view/log_interface.py`：60ms 单触发 QTimer 批量追加，每条用 `<div>` 包裹以保持独立文本块，批末只滚动一次；清空按钮同步撤销缓冲。`app/service/converter.py` 新增 `_DEBUG_PROCESS_OUTPUT=False`，逐行 DEBUG 默认关闭但成功/失败行仍回填；`app/components/grid_card_container.py` 的 `_PERF_LOG=False` 保护三处布局诊断日志，排障时可临时打开。
+
+**验证（仅源码，禁止打包）**：
+
+- 同口径基准复测：KGM 40 次调用降为 **1 次子进程 / 1 次 SQLite**；重建排队 2000 → **12（可见项）**，归类路径仍为 2000；日志 300 条 emit 期间 **0 次 appendHtml**，批末 **1 次**，emit 耗时 **70.22ms → 3.12ms**；进程输出 DEBUG 调用 **800 → 0**。
+- 新增 `cache/verify_three_hotspot_fixes.py`：**25/25 PASS**（mtime 失效重载、缺失哈希抛错、旧布局残留过滤、HTML 转义与清空、成功行仍回填、诊断开关可恢复、分层违规 0）。
+- 既有 6 套回归全 PASS；`compileall` 通过；offscreen `main.py` 8 秒无 error/traceback；**未执行任何打包命令**。
+- **未验证**：真实酷狗加密密钥库的解密链路（本机无该库，以 mock 子进程/SQLite 验证调度与失效）；真实千级目录端到端 CPU/IO 节省（只量化了调用次数与排队数量）。
+
+### 修复：最大化/还原后的一小段黑屏空档（2026-11-30）
+
+**现象**：用户反馈「已解密窗口最大化，取消最大化后，会有一小段时间黑屏空档期」。
+
+**根因（offscreen 实测，两个独立缺陷叠加）**：
+
+| 缺陷 | 证据 |
+|---|---|
+| 列数变化时滚动位置仅保持 value 不变，未按条目锚定 | 375 条滚到中部：6 列 sb=2066 看到 item≈198；还原到 2 列同一 value 却落到 item≈188 附近的一整批**不同**条目，旧缓存卡全被排到视口外，视口只剩占位格。诊断 `cache/diag_blank_gap.py` 实测还原后连续 5 帧视口内 **0 张卡片**，直到 `_motionTimer` 80ms 到期才补齐 |
+| FLIP 把卡片 Invert 到视口外 | 列数减少时旧几何 x 远超新视口宽度，动画前段整屏只剩占位格（第一帧仅 2 张可见） |
+
+**修复（仅 `app/components/grid_card_container.py`）**：
+
+- `_relayout_lazy()`：列数变化时按「视口中心对应的条目」计算 `anchor_item`，布局收敛后投递 `_apply_scroll_anchor()`（等 QScrollArea range 异步收敛后 setValue），让同一批文件留在屏上，缓存卡直接复用——黑屏与建卡风暴的共同根源被消除。
+- `_play_relayout_motion()`：旧几何完全在视口外的卡片不再 Invert，改走 `_RELAYOUT_FADE_MIN=0.72` 起始的短淡入；位移仍由旧位置在视口内的卡片承担，动画感不丢。
+- `_on_lazy_scroll()`：锚定引起的 `valueChanged` 不收敛在途 FLIP（`_anchor_in_progress` 标志延后到下一事件循环清除，覆盖 range 二次收敛）。
+- 变化期仍**跳过**大预算物化（上一轮连续切换修复保留），条目锚定后等待期不再空白；稳定后由 `_on_motion_timeout()` 一次补齐。
+- 保留分帧物化续传防重入（`_materialize_queued`），避免滚动/重建场景堆积多条续传链。
+
+**验证（仅源码，禁止打包）**：
+
+- 新增 `cache/verify_no_blank_gap.py`：**12/12 PASS**——还原全过程每帧视口 16~66 张卡片（修复前最低 0）、视口中心条目锚定误差 10/375（2.7%）、两个方向切换均正常、FLIP 收敛后几何精确。
+- 既有回归：`verify_relayout_motion` 31/31、`verify_refresh_consistency` 12/12、`verify_restore_visible` 6/6、`verify_switch_geometry` 全 PASS；连续切换峰值 **33ms**、25 次合计 183ms、无异常 FLIP 取消。
+- `compileall` 通过；`main.py` offscreen 启动无 error/traceback。
+- **未验证**：Windows 原生最大化系统动画的真实帧率与点击节奏（offscreen 无法复现），结论基于逐帧几何实测与代码证据。
+
+### 修复：连续点击最大化闪屏与卡顿（2026-11-30）
+
+**现象**：用户反馈「多次连续点击最大化窗口后出现闪屏和卡顿」。诊断脚本
+（375 文件、连续 Resize 模拟系统动画）实测：上一轮「尺寸切换一次填满视口」
+的修复在连续切换时变成建卡风暴——单次列数变化重排 **430ms**（一次建 84 张
+TaskCard，每张约 3.5ms），4 轮切换累计阻塞 2387ms，FLIP 被反复取消后重新
+Invert，几何在两端跳变形成闪屏。
+
+**根因（代码证据 + offscreen 实测）**：
+
+| 根因 | 证据 |
+|---|---|
+| 每次列数变化都同步执行大预算物化 | 连续 8 步切换触发 30 次重排、总耗时 2387ms，单次峰值 430ms；物化总耗时 2179ms |
+| FLIP 播放中途被下一轮切换取消 | 4 轮内播放 6 次、取消 2 次；取消时 settle 到终态、新动画又 Invert 回旧几何 → 闪跳 |
+
+**改动**（`app/components/grid_card_container.py`）：
+
+- `eventFilter()`：列数变化时**先**启动 `_motionTimer` 再同步重排，让
+  `_relayout_lazy()` 从第一轮 Resize 起就知道「尺寸仍在变化」。
+- `_relayout_lazy()` 两个分支：计时器活跃时只收敛几何与占位格，跳过建卡；
+  稳定后的补齐统一交给 `_on_motion_timeout()`。
+- `_on_motion_timeout()`：尺寸稳定后先 `_settle_lazy_visible()` 一次填满视口，
+  再播 FLIP——保证动画有真实卡片可插值，且连续切换期间只建一次卡。
+
+**验证（仅源码，未打包）**：`cache/verify_switch_geometry.py` 因新策略调整断言
+（变化期允许占位格、只检查已物化卡片无错位），新增连续切换实测段后全 PASS
+（单次重排峰值 21.9ms、13 次合计 104.8ms、FLIP 取消 0 次）；既有 31 + 12 + 6 项
+回归全 PASS；`compileall` 通过；`main.py` offscreen 启动无错误。修复前同口径
+实测为单次峰值 430ms / 合计 2387ms / FLIP 取消 2 次。
+
+### 修复：最大化/还原两个方向都卡住（2026-11-30）
+
+**现象**：用户反馈「现在切换正常窗口和全屏窗口都会卡」。逐格诊断（375 文件、
+连续 Resize 模拟 Windows 系统动画）复现：正常窗口滚到中部再最大化后，
+滚动条从 7330 钳到 3758，视口 75 格全部错位；其中 row 50 卡片 `y=3700`
+正确，但 row 51+ 停在 `y=6808`（旧 2 列布局几何）。还原方向也有同类风险。
+
+**根因（代码证据 + offscreen 实测）**：
+
+| 根因 | 证据 |
+|---|---|
+| FLIP 几何锁解锁时只置自定义 `_geo_dirty=True`，未让 Qt 层 `QLayout` 失效 | `QLayout.activate()` 认为布局仍有效而短路，`_doLayout(move=True)` 根本不被调用；诊断显示 `_finish_relayout_motion` 前后 `dirty` 一直为 `True`，卡片无法回到终态 |
+| 尺寸切换沿用滚动的分帧建卡预算 `_MATERIALIZE_MAX_NEW=6` | 宽屏 6 列 × 14 行 = 84 格需分 14 帧、约 600ms 才补齐，期间视口下半部全是占位格——与「滚动一下滚轮才恢复」同源 |
+
+**改动**：
+
+- `app/components/flow_layout_ex.py`：`set_geometry_locked(False)` 同步调用
+  `QLayout.invalidate(self)`，让 `activate()` 真正执行全量 `_doLayout(move=True)`。
+- `app/components/grid_card_container.py`：`_materialize_visible()` 新增 `budget`
+  参数（默认 `None` 仍用滚动预算 6；传入 ≥ 视图长度即一次填满）；尺寸切换
+  路径（`_relayout_lazy` 的两个分支）与 `_settle_lazy_visible()` 传
+  `budget=len(self._view)`；滚动路径 `_on_lazy_scroll` 保持不变，逐帧流畅不受影响。
+
+**验证（仅源码，未打包）**：新增 `cache/verify_switch_geometry.py` 11 项断言全 PASS
+（解锁触发 Qt 层失效、两个方向切换当帧无空占位格、FLIP 收敛后 75/18 格几何全精确、
+滚动预算仍为 6）；既有 31 + 12 + 6 项回归因本轮 `invalidate` 改动重跑全 PASS
+（刷新断言由「精确等于 0.55」改为「≥ 0.55」下限——`processEvents()` 期间动画
+推进一帧属正常，契约是「不白屏」）；`compileall` 通过；`main.py` offscreen 启动无错误。
+
+### 变更：首页 FFmpeg 卡片官网链接改为 Jellyfin ffmpeg 发布页（2026-11-30）
+
+**需求**：内置 `tools/ffmpeg.exe` 来自 Jellyfin 定制版（文件版本 `8.1.3-Jellyfin`），
+首页工具卡片右下角分享按钮应指向该构建而非 FFmpeg 原版官网。
+
+**改动**：`app/view/home_interface.py` 的 `TOOL_HOMEPAGES["ffmpeg"]` 由
+`https://ffmpeg.org/` 改为 `https://github.com/jellyfin/jellyfin-ffmpeg/releases`；
+其余三张卡片链接不变，网址仍集中在 `TOOL_HOMEPAGES` 一处维护。
+
+**证据 / 验证（仅源码，未打包）**：WebSearch 确认 `jellyfin/jellyfin-ffmpeg`
+为 Jellyfin 官方仓库（最新 release 8.1.3-1）；`py_compile` 通过；AST 解析确认
+仅 ffmpeg 链接变更且无 `ffmpeg.org` 残留；offscreen 实例化 `HomeInterface`
+后卡片 `homepage` 与分享按钮 tooltip 均为新地址。
+
+### 修复：全屏还原后懒加载页卡片卡在上方（2026-11-30）
+
+**现象**：已解密页（375 文件）全屏后点恢复正常窗口，卡片只渲染在内容区顶部
+（截图仅 6 张），下方大片空白；滚动一下滚轮立即恢复。
+
+**根因（代码证据）**：列数切换时 `scrollContent` 高度从「全屏少数行」变为
+「正常多数行」，QScrollArea 的滚动条 range/value 在事件循环中异步收敛；
+`_relayout_lazy()` 当帧的 `_materialize_visible()` 依据的是收敛前的滚动状态，
+视口下半部留下未物化的占位格。滚动触发 `_on_lazy_scroll` 重新物化即恢复，
+与该现象吻合。offscreen 平台无真实窗口系统动画时序，常规时序脚本未复现，
+结论基于代码证据而非该平台实测。
+
+**改动**（`app/components/grid_card_container.py`）：新增 `_settle_lazy_visible()`，
+在 FLIP 收敛后、以及动画等待期被跳过（隐藏 / 最小化）时，各补一次
+`_materialize_visible(stagger=False)` 并抑制重复入场动画；即时页为空操作。
+
+**验证（仅源码，禁打包）**：`cache/verify_restore_visible.py` 6/6 PASS；既有
+31 项 FLIP 调度与 12 项刷新 / 动画一致性断言全 PASS；`compileall` 通过。
+**未验证**：Windows 原生系统动画的真实时序（offscreen 无法复现）。
+
 ### 修复：刷新白屏 + 最大化/还原动画只生效一次（2026-11-29）
 
 **需求**：任务管理页首次点「刷新列表」白屏、再点全白，切页返回后再刷新恢复正常；
