@@ -24,8 +24,10 @@
   滚动条高度始终正确。
 
 入场呈现（类属性 ``fade_in = True``）：新建卡片先在同一帧挂 opacity=0
-的透明度效果，再按网格顺序逐张淡入，形成瀑布流式「从少到多、由隐到显」
-的错峰铺开。透明度只改绘制、不改几何，结束时立即卸载效果恢复原生绘制，
+的透明度效果，再由**单个 QVariantAnimation 时间轴**按「行级错峰」驱动
+整批淡入——同排卡片同刻启动，一排接一排铺开，形成瀑布流「逐行浮现」。
+整批只有一个动画对象逐帧批量刷透明度（替代旧的每卡一个 QPropertyAnimation），
+透明度只改绘制、不改几何，结束时立即卸载效果恢复原生绘制，
 因此不会触发 Qt 布局补算（不产生卡片位移）。
 
 列数切换呈现（类属性 ``relayout_motion = True``）：全屏 / 最大化导致
@@ -50,7 +52,6 @@ import time
 from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
-    QPropertyAnimation,
     QRect,
     Qt,
     QTimer,
@@ -102,11 +103,17 @@ _CARD_POOL_MAX = 96
 # 卡片构建耗时不一（磁盘 stat / 徽章控件创建），按时间切片比固定张数
 # 分批更能把每帧开销稳定压在一帧预算内，填充期间交互不卡顿。
 _FILL_BUDGET_MS = 12
-# 滚动物化单帧建卡上限：真实卡片构建约 9.5ms/张（Fluent 控件树 + 占位图
-# 绘制），全屏 4 列时滚动一个预载行就要建 8 张（约 76ms），一次建完必掉
-# 数帧——真机实测滚动逐批顿挫。超限部分 singleShot(0) 下帧续传（已物化
-# 条目天然跳过，续传零重复），把每帧物化开销压进帧预算。
-_MATERIALIZE_MAX_NEW = 6
+# 滚动物化的单帧时间预算（毫秒）：单帧新建卡片张数不固定为常数——按最近
+# 建卡耗时（指数滑动平均 ``_card_build_ema_ms``）自适应算出
+# ``张数 = 帧预算 / 单卡耗时``。旧实现固定 6 张/帧，而实测单卡构建约
+# 9.5ms（Fluent 控件树 + 占位图绘制），一帧 57ms 远超 16.7ms 帧预算，
+# 是高速滚动逐批顿挫的直接来源；自适应后慢机自动降为 2~3 张保帧率，
+# 缩略图缓存命中变快后自动放宽。超限部分仍 singleShot(0) 下帧续传
+# （已物化条目天然跳过，续传零重复）。
+_MATERIALIZE_FRAME_BUDGET_MS = 12
+# 自适应单帧新建上限：防复用路径的极快测量值（亚毫秒）把单帧建卡数
+# 放大到一次建满整屏，反而重回建卡风暴
+_MATERIALIZE_MAX_NEW = 24
 # 视口 resize 重排防抖（毫秒）：拖拽缩放 / 全屏切换时合并连续 resize 事件，
 # 只在尺寸稳定后重排一次。原 40ms 在 Windows 最大化动画（约 250ms）期间
 # 会被帧间隙（偶发 45~60ms）切开，触发 2~3 次全量摘挂；提到 80ms 覆盖
@@ -118,14 +125,24 @@ _RELAYOUT_DEBOUNCE_MS = 80
 _MOTION_START_DELAY_MS = 80
 # 懒加载视口外预载行数：上下各多建几行，滚动方向上提前物化
 _LAZY_PRELOAD_ROWS = 2
-# 瀑布流入场：相邻卡片启动间隔 / 单卡淡入时长 / 滚动物化的短淡入。
-# 卡片按网格顺序错峰启动，前一张尚未淡完下一张已开始，视觉上逐行铺开。
-# 缓动统一 OutQuart（比 OutCubic 起步更利落、收尾更绵长），时长略放大，
-# 让「逐行铺开」从急促变得从容；stagger 仍按绝对时间补发，不受定时器抖动累积。
-_FADE_EASING = QEasingCurve.OutQuart
+# 瀑布流入场（单时间轴引擎）：帧节拍 / 行级错峰间隔 / 单卡淡入时长 /
+# 滚动物化的短淡入。错峰按**行**不按张——同排卡片同刻启动，整屏铺开
+# 时长比按张减半（40 张 10 排从 ~1s 缩到 ~0.5s），「逐行铺开」的瀑布流
+# 观感也更明确。缓动 OutQuart 由节拍器逐帧手工插值（无动画对象参与），
+# 起步利落、收尾绵长；插值按绝对时间换算，帧延迟下一帧一次追平、不累积。
+_FADE_TICK_MS = 16
 _FADE_STAGGER_MS = 18
 _FADE_DURATION_MS = 260
 _FADE_SCROLL_MS = 170
+# 批量短淡入 / 同步脉冲仍由 QVariantAnimation 驱动，缓动沿用 OutQuart；
+# 错峰时间轴改为逐帧手工插值（_out_quart），不建动画对象。
+_FADE_EASING = QEasingCurve.OutQuart
+
+
+def _out_quart(t: float) -> float:
+    """OutQuart 缓动 ``1-(1-t)^4``（淡入插值手工计算，不建动画对象）。"""
+    u = 1.0 - t
+    return 1.0 - u * u * u * u
 # 全屏/缩放导致列数变化后的 FLIP 位移动画（First-Last-Invert-Play）：
 # 重排前快照视口卡片旧几何，重排收敛后把卡片放回旧位置，再用单个动画
 # 逐帧插值到新几何。只作用于视口附近几十张，开销与卡片总量无关。
@@ -188,6 +205,9 @@ class GridCardContainer(QWidget):
         # 分帧物化的续传是否已排队：尺寸变化每帧都会调用物化，若不防重入
         # 会投递多条续传链，又退化成建卡风暴（连续切换卡顿的根因）。
         self._materialize_queued = False
+        # 最近单卡物化耗时（毫秒，指数滑动平均）：自适应单帧建卡预算的数据
+        # 源。初始 2ms → 首帧预算 6 张（与旧固定值一致），首卡实测后立即收敛。
+        self._card_build_ema_ms = 2.0
         # 锚定滚动位置期间忽略 scroll 回调对 FLIP 的收敛：锚定是重排的
         # 一部分，不是用户滚动，不该打断刚登记的位移动画。
         self._anchor_in_progress = False
@@ -204,13 +224,21 @@ class GridCardContainer(QWidget):
         # 页面隐藏期间收到的重排请求：showEvent 里补排一次即可
         self._relayout_pending = False
 
-        # 瀑布流入场：待淡入队列 + 节拍器 + 进行中的动画（保引用防 GC）
-        self._fade_queue = deque()
-        self._fade_anims = {}
+        # 瀑布流入场：单时间轴批量淡入。``_stagger_fade = (cards, start_ms)``
+        # 为待淡入卡片与每卡起始毫秒偏移（行级错峰：同排同刻），由一个
+        # PreciseTimer 逐帧驱动整批插值——替代旧的「队列 + 节拍器 + 每卡
+        # 一个 QPropertyAnimation」（40 个动画对象抢事件循环 + 每帧 40 次
+        # 独立插值，是入场顿挫来源）。运行期间新批卡片直接续排尾部，
+        # 渐进填充多轮建卡时铺开不断拍。
+        self._stagger_fade = None
+        self._stagger_start = 0.0        # 时间轴起始单调时钟（绝对时间插值）
+        self._staggerTimer = QTimer(self)
+        self._staggerTimer.setInterval(_FADE_TICK_MS)
+        self._staggerTimer.setTimerType(Qt.PreciseTimer)
+        self._staggerTimer.timeout.connect(self._on_stagger_tick)
         self._fade_scheduled = 0  # 本次重建已排入淡入的累计张数（上限 40）
-        self._fade_started = 0        # 当前错峰批次已启动的张数
-        self._fade_batch_start = 0.0  # 批次起始单调时钟（按绝对时间补发）
-        self._batch_fade = None       # 滚动短淡入：(QVariantAnimation, cards)
+        self._batch_fade = None   # 滚动短淡入：(QVariantAnimation, cards)
+        self._pulse_anim = None   # 同步脉冲：(QVariantAnimation, [(card, effect)])
         # 当前错峰批次的起始透明度：首次入场 0，刷新改为 _REPLAY_SWEEP_MIN_OPACITY
         self._fade_min_opacity = 0.0
         # 列数切换 FLIP 位移动画：(anim, pairs, fades)。
@@ -232,9 +260,6 @@ class GridCardContainer(QWidget):
         self._settled_cols = 0
         # 懒加载重建期间关闭物化入场动画（改由 replay_fade_in 整屏脉冲）
         self._suppress_materialize_fade = False
-        self._fadeTimer = QTimer(self)
-        self._fadeTimer.setInterval(_FADE_STAGGER_MS)
-        self._fadeTimer.timeout.connect(self._fade_tick)
 
         self.setObjectName(object_name)
 
@@ -388,7 +413,7 @@ class GridCardContainer(QWidget):
             cols_changed = new_cols != self._grid_cols
             if cols_changed:
                 self._cancel_relayout_motion()
-                if (self._fadeTimer.isActive() or self._fade_queue
+                if (self._stagger_fade is not None
                         or self._batch_fade is not None):
                     self._cancel_fade_in()
             # 列数真变了必须立即同步重排：setWidgetResizable 下 QScrollArea
@@ -452,9 +477,10 @@ class GridCardContainer(QWidget):
         滚动一下滚轮才恢复」（滚动触发 ``_on_lazy_scroll`` 重新物化）。
         动画收敛 / 被跳过后主动做一次等价补齐，消除这个时序窗口。
 
-        传入``budget=len(self._view)`` 表示不按滚动分帧预算截断：窗口切换
-        是一次性静态重排，视口内可能有几十上百个占位格；沿用滚动的 6 张/帧
-        会让补齐拖到数百毫秒，期间大片空白——正是「切换窗口卡住」的成因。
+        传入``budget=len(self._view)`` 表示不按滚动的自适应分帧预算截断：
+        窗口切换是一次性静态重排，视口内可能有几十上百个占位格；沿用滚动
+        预算会让补齐分多帧拖到数百毫秒，期间大片空白——正是「切换窗口
+        卡住」的成因。
         本方法只在尺寸落定后调用，连续 Resize 期间由 ``_relayout_lazy``
         刻意跳过物化，避免反复建卡形成闪屏与卡顿。
         """
@@ -990,39 +1016,23 @@ class GridCardContainer(QWidget):
     def _cancel_fade_in(self):
         """中止全部淡入动画、恢复原生绘制（重建列表前调用）。
 
-        ``_schedule_fade_in`` 会先给整批卡片挂上 opacity=0 的效果，再把
-        第一张之外的卡片放进队列等节拍器。若清空队列时不卸载这些卡片的
-        效果，它们会永久停在半透明（实测刷新重建后残留 7 张），滚动过去
-        就能看到。队列与进行中的动画都必须逐一 restore。
-
-        列数切换的 FLIP 位移动画也在此统一收敛：重建 / 刷新 / 滚动都会
-        调用本方法，卡片必须先回到目标几何，否则下一轮布局会基于半路的
+        ``_schedule_fade_in`` / ``_pulse_fade_in`` 都会先给卡片挂上起始
+        透明度的效果，再交由对应时间轴驱动；中止时若不卸载这些卡片的
+        效果，它们会永久停在半透明（实测刷新重建后残留多张），滚动过去
+        就能看到。错峰时间轴 / 批量短淡入 / 同步脉冲 / FLIP 位移都在此
+        统一收敛，卡片必须先回到目标几何，否则下一轮布局会基于半路的
         位置计算，出现错位或残留。
         """
         self._cancel_relayout_motion()
-        self._fadeTimer.stop()
-        for card in self._fade_queue:
-            self._restore_fade(card)
-            try:
-                card._fade_cancelled = True
-            except RuntimeError:
-                pass
-        self._fade_queue.clear()
+        self._cancel_stagger_fade()
         self._fade_scheduled = 0
-        self._fade_started = 0
         self._fade_min_opacity = 0.0
         self._cancel_batch_fade()
-        for card, anim in list(self._fade_anims.items()):
-            anim.stop()
-            self._restore_fade(card)
-        self._fade_anims.clear()
+        self._cancel_pulse_fade()
 
     def _forget_fade(self, card):
-        """单卡被移除时清理淡入状态；队列里的残留由节拍器跳过。"""
+        """单卡被移除时清理淡入状态；时间轴/批量动画里的残留逐帧跳过。"""
         card._fade_cancelled = True
-        anim = self._fade_anims.pop(card, None)
-        if anim is not None:
-            anim.stop()
         self._restore_fade(card)
 
     def _restore_fade(self, card):
@@ -1036,14 +1046,20 @@ class GridCardContainer(QWidget):
     def _schedule_fade_in(self, cards, stagger: bool = True,
                           budget: int = _FADE_MAX_CARDS,
                           min_opacity: float = 0.0):
-        """把新建卡片按网格顺序排入「从少到多、由隐到显」的淡入队列。
+        """把新建卡片排入单时间轴驱动的错峰淡入（行级节拍，一排接一排）。
 
-        所有待淡入卡片在同一帧先挂 ``min_opacity`` 的效果（只改绘制、不改
-        几何，实测不投递 LayoutRequest），再按节拍逐张淡入，形成瀑布流式
-        错峰铺开。首次入场用 0.0（真正的从无到有）；刷新重建用
-        ``_REPLAY_SWEEP_MIN_OPACITY``，保证刷新过程中卡片始终可见，不会
-        整屏空白。超过预算（默认 _FADE_MAX_CARDS）的卡片直接完全显示，
-        避免长列表把动画拖到数秒；``budget`` 可由调用方放大以覆盖更大的首屏。
+        所有待淡入卡片在同一帧先挂 ``min_opacity`` 的效果（只改绘制、
+        不改几何，实测不投递 LayoutRequest），随后由**一个** PreciseTimer
+        时间轴逐帧批量插值：卡片按网格行分组，同排同刻启动（行距
+        ``_FADE_STAGGER_MS``），单卡在其后 ``_FADE_DURATION_MS`` 内按
+        OutQuart 从起始透明度淡满。整批驱动对象恒为 1 个，替代旧的
+        「队列 + 节拍器 + 每卡一个 QPropertyAnimation」（40 张即 40 个
+        动画对象抢事件循环，入场顿挫来源）；按行错峰也让整屏铺开时长
+        比按张减半（40 张 10 排从 ~1s 缩到 ~0.5s）。首次入场用 0.0
+        （真正的从无到有）；刷新重建用 ``_REPLAY_SWEEP_MIN_OPACITY``，
+        保证刷新过程中卡片始终可见。超过预算（默认 _FADE_MAX_CARDS）的
+        卡片直接完全显示，避免长列表把动画拖到数秒；``budget`` 可由调用方
+        放大以覆盖更大的首屏。
         """
         if not self.fade_in or not cards:
             return
@@ -1068,12 +1084,9 @@ class GridCardContainer(QWidget):
                 continue  # 排入前卡片已被销毁
         if not prepared:
             return
-        if stagger:
-            self._fade_scheduled += len(prepared)
         if not stagger:
-            # 滚动新物化：整批共用一个动画对象。原实现每卡一个
-            # QPropertyAnimation，快速滚动时在途峰值实测 28 个，与滚动
-            # 事件抢事件循环；改为单 QVariantAnimation 逐卡刷 opacity。
+            # 滚动新物化：整批共用一个 QVariantAnimation 短淡入（沿用既有
+            # 机制，与错峰时间轴互不干扰）。
             self._cancel_batch_fade()
             cards_ref = tuple(prepared)
             anim = QVariantAnimation(self)
@@ -1088,19 +1101,84 @@ class GridCardContainer(QWidget):
             self._batch_fade = (anim, cards_ref)
             anim.start()
             return
-        if self._fadeTimer.isActive() or self._fade_queue:
-            # 上一批仍在错峰：本批接队尾，保持全局自上而下的出现顺序
-            self._fade_queue.extend(prepared)
+        self._fade_scheduled += len(prepared)
+        self._extend_stagger_fade(prepared)
+
+    def _extend_stagger_fade(self, prepared):
+        """把一批卡片并入错峰时间轴；已在跑则直接续排尾部（不断拍）。
+
+        每卡起始偏移按「行」计：``行号 = 本次重建已排入张数 // 当前列数``，
+        同排卡片拿到同一偏移、同刻启动。``_fade_scheduled`` 在调用前已累加
+        本批张数，作全局游标保证渐进填充多轮建卡时行号连续递增、铺开顺序
+        始终自上而下（stagger=True 的调用方——首屏物化 / 渐进填充 /
+        replay_from_top——传入顺序都是网格顺序）。
+        """
+        cols = self._grid_cols or 1
+        base = self._fade_scheduled - len(prepared)
+        new_starts = [((base + i) // cols) * _FADE_STAGGER_MS
+                      for i in range(len(prepared))]
+        if self._stagger_fade is None:
+            self._stagger_fade = (list(prepared), new_starts)
+            self._stagger_start = time.monotonic()
+            self._staggerTimer.start()
+        else:
+            cards, starts = self._stagger_fade
+            cards.extend(prepared)
+            starts.extend(new_starts)
+
+    def _on_stagger_tick(self):
+        """时间轴帧回调：按绝对时钟逐卡插值（行级错峰 + OutQuart 手工计算）。
+
+        帧延迟由单调时钟补偿——每卡按自己的 (start, start+时长) 窗口直接
+        算到当前时刻的进度，晚到的帧一次追平、不逐帧累积；淡满的卡片当场
+        卸载透明度效果并标记跳过，时间轴尾部逐帧开销随完成数递减。全部
+        淡满后停表清态（几何/绘制与旧实现完全一致：稳态零合成开销）。
+        """
+        fade = self._stagger_fade
+        if fade is None:
+            self._staggerTimer.stop()
             return
-        first, *rest = prepared
-        self._start_fade(first, _FADE_DURATION_MS)
-        self._fade_queue.extend(rest)
-        if rest:
-            # 记录批次起点：QTimer 在 Windows 上约 15.6ms 分辨率且常延迟，
-            # 逐张启动会把延迟一拍拍累积；节拍器改按绝对时间补发。
-            self._fade_batch_start = time.monotonic()
-            self._fade_started = 1
-            self._fadeTimer.start()
+        cards, starts = fade
+        elapsed = (time.monotonic() - self._stagger_start) * 1000
+        lo = self._fade_min_opacity
+        done = True
+        for card, st in zip(cards, starts):
+            if getattr(card, "_fade_cancelled", False):
+                continue
+            p = (elapsed - st) / _FADE_DURATION_MS
+            if p >= 1.0:
+                try:
+                    card._fade_cancelled = True
+                except RuntimeError:
+                    continue   # 卡片已被 Qt 销毁，无需恢复
+                self._restore_fade(card)   # 淡满即卸载效果
+            elif p > 0.0:
+                done = False
+                effect = getattr(card, "_fade_effect", None)
+                if effect is not None:
+                    try:
+                        effect.setOpacity(lo + (1.0 - lo) * _out_quart(p))
+                    except RuntimeError:
+                        pass
+            else:
+                done = False               # 未到启动点：保持起始透明度
+        if done:
+            self._staggerTimer.stop()
+            self._stagger_fade = None
+
+    def _cancel_stagger_fade(self):
+        """中止错峰时间轴：卡片全部恢复原生完全显示（重建/滚动收敛用）。"""
+        fade = self._stagger_fade
+        if fade is None:
+            return
+        self._stagger_fade = None
+        self._staggerTimer.stop()
+        for card in fade[0]:
+            try:
+                card._fade_cancelled = True
+            except RuntimeError:
+                pass
+            self._restore_fade(card)
 
     def _apply_batch_opacity(self, cards, value):
         """批量短淡入：单动画逐卡刷同一 opacity（卡片可能已被回收）。"""
@@ -1213,11 +1291,14 @@ class GridCardContainer(QWidget):
     def _pulse_fade_in(self, cards):
         """整屏同步脉冲：所有卡片同时从 _REPLAY_MIN_OPACITY 回到 1.0。
 
-        与 ``_schedule_fade_in`` 的瀑布流刻意分开：不走错峰队列、不吃
-        40 张预算、不排视口外卡片。动画对象仍登记进 ``_fade_anims``，
-        由 ``_finish_fade`` 卸载效果、``_cancel_fade_in`` 在重建前统一
+        与 ``_schedule_fade_in`` 的瀑布流刻意分开：不走错峰时间轴、不吃
+        40 张预算、不排视口外卡片。整批共用**一个** QVariantAnimation
+        逐帧刷全部效果（旧实现每卡一个 QPropertyAnimation，视口几十张即
+        几十个动画对象抢事件循环）；结束时统一卸载效果、恢复原生绘制。
+        动画登记进 ``_pulse_anim``，由 ``_cancel_fade_in`` 在重建前统一
         收尾，避免动画回调触碰已删除的卡片。
         """
+        prepared = []
         for card in cards:
             try:
                 effect = QGraphicsOpacityEffect(card)
@@ -1225,69 +1306,64 @@ class GridCardContainer(QWidget):
                 card.setGraphicsEffect(effect)
                 card._fade_effect = effect
                 card._fade_cancelled = False
+                prepared.append((card, effect))
             except RuntimeError:
                 continue  # 排入前卡片已被销毁
-            anim = QPropertyAnimation(effect, b"opacity", card)
-            anim.setDuration(_REPLAY_PULSE_MS)
-            anim.setStartValue(_REPLAY_MIN_OPACITY)
-            anim.setEndValue(1.0)
-            anim.setEasingCurve(_FADE_EASING)
-            self._fade_anims[card] = anim
-            anim.finished.connect(lambda c=card, a=anim: self._finish_fade(c, a))
-            anim.start()
-
-    def _start_fade(self, card, duration: int):
-        """启动单卡淡入；结束后卸载效果（含动画对象），不留常驻开销。"""
-        effect = getattr(card, "_fade_effect", None)
-        if effect is None:
+        if not prepared:
             return
-        anim = QPropertyAnimation(effect, b"opacity", card)
-        anim.setDuration(duration)
-        anim.setStartValue(self._fade_min_opacity)
+        self._cancel_pulse_fade()
+        pairs_ref = tuple(prepared)
+        anim = QVariantAnimation(self)
+        anim.setStartValue(_REPLAY_MIN_OPACITY)
         anim.setEndValue(1.0)
+        anim.setDuration(_REPLAY_PULSE_MS)
         anim.setEasingCurve(_FADE_EASING)
-        self._fade_anims[card] = anim
-        anim.finished.connect(lambda c=card, a=anim: self._finish_fade(c, a))
+        anim.valueChanged.connect(
+            lambda v, ps=pairs_ref: self._apply_pulse_frame(ps, v)
+        )
+        anim.finished.connect(lambda a=anim: self._finish_pulse_fade(a))
+        self._pulse_anim = (anim, pairs_ref)
         anim.start()
 
-    def _finish_fade(self, card, anim):
-        if self._fade_anims.get(card) is not anim:
-            return  # 已被 _cancel_fade_in / _forget_fade 接管
-        self._fade_anims.pop(card, None)
-        self._restore_fade(card)
+    def _apply_pulse_frame(self, pairs, value):
+        """脉冲帧回调：把当前透明度刷到全部效果（卡片可能已被销毁）。"""
+        v = float(value)
+        for _card, effect in pairs:
+            try:
+                effect.setOpacity(v)
+            except RuntimeError:
+                pass
+
+    def _finish_pulse_fade(self, anim):
+        """脉冲结束：卸载全部效果，回到原生绘制。"""
+        pulse = self._pulse_anim
+        if pulse is None or pulse[0] is not anim:
+            return  # 已被 _cancel_fade_in / _cancel_pulse_fade 接管
+        self._pulse_anim = None
+        for card, _ in pulse[1]:
+            self._restore_fade(card)
         anim.deleteLater()
 
-    def _fade_tick(self):
-        """节拍器：按绝对时间一次放出所有「到点」卡片，队列空即停。
-
-        固定 16ms 的 QTimer 在 Windows 上实际约 15.6ms 分辨率且常延迟；
-        若每次只放一张，延迟会一拍拍累积，整屏铺开忽快忽慢。改为以批次
-        起点为基准算出应启动张数，延迟时一次补发多张，节奏贴合设计曲线。
-        """
-        if not self._fade_queue:
-            self._fadeTimer.stop()
-            self._fade_started = 0
+    def _cancel_pulse_fade(self):
+        """中止同步脉冲（重建 / 收敛前调用）：恢复原生完全显示。"""
+        pulse = self._pulse_anim
+        if pulse is None:
             return
-        elapsed = (time.monotonic() - self._fade_batch_start) * 1000
-        due = int(elapsed // _FADE_STAGGER_MS) + 1
-        while self._fade_queue and self._fade_started < due:
-            card = self._fade_queue.popleft()
-            self._fade_started += 1
-            if getattr(card, "_fade_cancelled", False):
-                continue
-            self._start_fade(card, _FADE_DURATION_MS)
-        if not self._fade_queue:
-            self._fadeTimer.stop()
-            self._fade_started = 0
+        self._pulse_anim = None   # 先置空，防 stop() 触发 finished 重入
+        anim, pairs = pulse
+        anim.stop()
+        for card, _ in pairs:
+            self._restore_fade(card)
+        anim.deleteLater()
 
     # ------------------------------------------------------------ 懒加载物化
     def _on_lazy_scroll(self, _value):
         """滚动条移动 → 收敛在途淡入 + 物化视口内占位格（即时页为空操作）。"""
         if self.lazy_fill:
-            # 滚动时几十个 QGraphicsOpacityEffect 参与每帧离屏合成、错峰
-            # 节拍器又与滚动事件抢事件循环，是掉帧主因。滚动本身是连续
-            # 视觉变化，直接让瀑布流卡片完全显示比叠加淡入更顺滑。
-            if self._fadeTimer.isActive() or self._fade_queue:
+            # 滚动时几十个 QGraphicsOpacityEffect 参与每帧离屏合成、时间轴
+            # 又与滚动事件抢事件循环，是掉帧主因。滚动本身是连续视觉变化，
+            # 直接让瀑布流卡片完全显示比叠加淡入更顺滑。
+            if self._stagger_fade is not None or self._batch_fade is not None:
                 self._cancel_fade_in()
             # 滚动期间物化/回收会 activate() 布局，必须先把位移动画收敛，
             # 否则布局会覆盖逐帧插值，或把停在半路的卡片重新排布。
@@ -1335,11 +1411,13 @@ class GridCardContainer(QWidget):
         铺开一遍）。标志必须覆盖**全部**物化入口——``_relayout_lazy`` 内部
         也会调用本方法，只改 ``_replace_cards`` 里的显式调用会漏掉它。
 
-        ``budget`` 控制单帧新建卡片预算：``None``（默认）用滚动预算
-        ``_MATERIALIZE_MAX_NEW``，高速滚动逐批续传保帧率；显式传入不小于
-        视图长度的预算表示**一次填满视口**，用于最大化/还原这类静态切换
-        ——不留数百毫秒空白（旧实现沿用滚动预算，84 格要分 14 帧才补齐，
-        用户即见「切换窗口后卡片卡住不动」）。
+        ``budget`` 控制单帧新建卡片预算：``None``（默认）按**自适应滚动预算**
+        （``_MATERIALIZE_FRAME_BUDGET_MS / 最近单卡耗时``，下限 1、上限
+        ``_MATERIALIZE_MAX_NEW``），高速滚动逐批续传保帧率——慢机上单卡
+        9.5ms 时自动降为 1~2 张/帧，缩略图缓存命中变快后自动放宽；显式
+        传入不小于视图长度的预算表示**一次填满视口**，用于最大化/还原这类
+        静态切换——不留数百毫秒空白（旧实现沿用滚动预算，84 格要分 14 帧
+        才补齐，用户即见「切换窗口后卡片卡住不动」）。
         """
         if not self._view or not self._grid_cols:
             return
@@ -1355,7 +1433,16 @@ class GridCardContainer(QWidget):
         )
         changed = False
         new_cards = []
-        budget_left = _MATERIALIZE_MAX_NEW if budget is None else budget
+        if budget is None:
+            # 自适应单帧预算：把每帧物化开销压进帧预算。除数下限 0.1ms 防零；
+            # 上限封顶防复用路径的极快测量值把单帧建卡数放大到失控。
+            budget_left = max(1, min(
+                int(_MATERIALIZE_FRAME_BUDGET_MS
+                    / max(self._card_build_ema_ms, 0.1)),
+                _MATERIALIZE_MAX_NEW,
+            ))
+        else:
+            budget_left = budget
         for pos in range(first_row * cols, (last_row + 1) * cols):
             if pos >= len(self._view):
                 break
@@ -1376,9 +1463,17 @@ class GridCardContainer(QWidget):
             if budget_left is not None:
                 budget_left -= 1
             self._spacer_at.pop(item, None)
+            t_card = time.perf_counter()
             card = self._reuse_card(item)   # 优先复用回收卡片
             if card is None:
                 card = self._make_card(item)
+            # 采样单卡耗时（复用/新建两条路径都计入：字节缓存命中的解码
+            # 约 16ms、纯复用亚毫秒），0.7/0.3 指数平滑避免单次波动让
+            # 预算来回跳，供下一帧自适应预算取数。
+            self._card_build_ema_ms = (
+                (time.perf_counter() - t_card) * 1000 * 0.3
+                + self._card_build_ema_ms * 0.7
+            )
             card._lazy_item = item  # 反向映射：移除时由卡片找回条目
             self._card_cache[item] = card
             # 原位替换：占位格→卡片，同索引同尺寸（64 高、列宽均分），

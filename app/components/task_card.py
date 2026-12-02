@@ -35,6 +35,24 @@ from .marquee_label import MarqueeLabel
 # 封面缩略图尺寸 / 圆角半径（卡片高 64，内容区 44，正好贴合）
 _COVER_SIDE = 44
 _COVER_RADIUS = 6
+
+# 44×44 圆角缩略图的模块级缓存。占位图的输出只取决于 (尺寸, 圆角, 主题,
+# 强调色)，平台图标只取决于图标资源——逐卡新建 QImage + QPainter + 图标
+# 渲染 / 缩放裁剪纯属重复像素工作，是懒加载页滚动建卡（实测单卡约 9.5ms）
+# 的主要成分之一。QPixmap 隐式共享，跨 QLabel 复用安全。
+# 键值随主题自动变化（切换后必 miss 重绘、自愈），挂 qconfig 信号清空只为
+# 收敛内存，不承担正确性。
+_PLACEHOLDER_CACHE: dict = {}      # (side, radius, 主题, 强调色) → QPixmap
+_PLATFORM_ICON_CACHE: dict = {}    # (图标资源路径, side, radius) → QPixmap
+
+
+def _on_theme_changed_clear_placeholder(*_):
+    """主题 / 强调色切换：清空占位图缓存（平台图标与主题无关，不用清）。"""
+    _PLACEHOLDER_CACHE.clear()
+
+
+qconfig.themeChanged.connect(_on_theme_changed_clear_placeholder)
+qconfig.themeColorChanged.connect(_on_theme_changed_clear_placeholder)
 # 封面真图淡入时长：占位图 → 专辑封面的平滑过渡，与滚动短淡入
 # （_FADE_SCROLL_MS=170）同量级，快到不打断浏览节奏、慢到不觉得闪现
 _COVER_FADE_MS = 220
@@ -83,7 +101,17 @@ def _rounded_cover(png_bytes: bytes, side: int = _COVER_SIDE,
 
 def _placeholder_cover(side: int = _COVER_SIDE,
                        radius: int = _COVER_RADIUS) -> QPixmap:
-    """无封面时的占位图：主题强调色淡底 + 音符图标（随主题切换重绘）。"""
+    """无封面时的占位图：主题强调色淡底 + 音符图标（随主题切换重绘）。
+
+    输出只取决于 (尺寸, 圆角, 主题, 强调色)，按此作键走模块级缓存——
+    懒加载页滚动建卡是高频路径，命中直接返回，只有主题切换后第一张卡
+    才真正重绘一次。
+    """
+    key = (side, radius, str(qconfig.theme.value),
+           qconfig.themeColor.value.name())
+    cached = _PLACEHOLDER_CACHE.get(key)
+    if cached is not None:
+        return cached
     color = qconfig.themeColor.value
     img = QImage(side, side, QImage.Format_ARGB32)
     img.fill(Qt.transparent)
@@ -100,7 +128,9 @@ def _placeholder_cover(side: int = _COVER_SIDE,
                        icon_size, icon_size), qconfig.theme
     )
     painter.end()
-    return QPixmap.fromImage(img)
+    pixmap = QPixmap.fromImage(img)
+    _PLACEHOLDER_CACHE[key] = pixmap
+    return pixmap
 
 
 class TaskCard(CardWidget):
@@ -252,7 +282,15 @@ class TaskCard(CardWidget):
         if self._cover_label is None:
             return
         if icon:
-            pixmap = _rounded_pixmap(QPixmap(icon.path()))
+            # 圆角缩略图输出恒定（qrc 资源 + 固定尺寸/圆角），按资源路径作键
+            # 走模块级缓存：同一平台只有第一张卡做一次缩放裁剪。资源无效时
+            # 缓存的 null QPixmap 也能命中，跳过重复的无效解码。
+            path = icon.path()
+            key = (path, _COVER_SIDE, _COVER_RADIUS)
+            pixmap = _PLATFORM_ICON_CACHE.get(key)
+            if pixmap is None:
+                pixmap = _rounded_pixmap(QPixmap(path))
+                _PLATFORM_ICON_CACHE[key] = pixmap
             if not pixmap.isNull():
                 self._cover_label.setPixmap(pixmap)
                 self._has_real_cover = True

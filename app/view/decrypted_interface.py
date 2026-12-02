@@ -67,6 +67,13 @@ _MEDIA_MAX_THREADS = 2
 # 整窗重绘，此时起 ffmpeg 子进程会争 CPU/IO（实测最慢帧 147ms → 59ms）。
 # 队列只攒不丢，动画收尾后按「可见优先」恢复喂入，封面晚约 0.2s 出现。
 _MEDIA_RESUME_MS = 240
+# 首次切页的首扫延迟（毫秒）：与 _MEDIA_RESUME_MS 同思路——切屏 pop-in
+# 动画约 300ms，旧实现切页瞬间（singleShot(0)）就启动「扫描→铺格→物化」，
+# 主线程建卡工作直接撞进动画帧窗口（P1：切屏掉帧主因）。延后到动画收尾
+# 后再扫，页面滑入时占位格几何已就绪（由布局保证），动画结束后卡片以
+# 瀑布流入场，观感是「页先稳稳停住、内容随即铺开」。若用户在延迟期内
+# 又切走，扫描在隐藏页照常完成，应用路径已有可见性/视口守卫兜底。
+_FIRST_SCAN_DELAY_MS = 320
 # 空状态提示：与任务管理页同一套表情卡片样式，文案按本页动作调整
 _EMPTY_HINT = "暂无已解密文件，点击“刷新列表”，或到配置界面设置输出目录"
 
@@ -323,7 +330,9 @@ class DecryptedInterface(GridCardContainer):
         if not self._filled_once:
             self._filled_once = True
             self._refresh_mode = False
-            QTimer.singleShot(0, self._start_scan)
+            # 首扫延后到切屏动画收尾（见 _FIRST_SCAN_DELAY_MS）：扫描→铺格
+            # →物化都是主线程工作，撞进 300ms pop-in 动画窗口就是切屏掉帧。
+            QTimer.singleShot(_FIRST_SCAN_DELAY_MS, self._start_scan)
 
     def hideEvent(self, e):
         # 页面看不见了就不再喂新任务；在途 ffmpeg 跑完结果仍会入队，

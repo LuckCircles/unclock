@@ -16,9 +16,9 @@
 
 from typing import Union
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEasingCurve, Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QAbstractScrollArea, QWidget
 from qfluentwidgets import (
     MSFluentTitleBar,
     NavigationInterface,
@@ -112,6 +112,23 @@ class FluentWindowRewrite(FluentWindowBase):
 
         self._updateStackedBackground()
         return item
+
+    def switchTo(self, interface: QWidget):
+        """切换到指定页面（覆写：pop-in 切屏缓动 OutQuad → OutCubic）。
+
+        官方 ``FluentWindowBase.switchTo`` 走 pop-in（新页自 +76px 滑入
+        300ms），缓动取 ``PopUpAniStackedWidget`` 的默认 OutQuad；OutCubic
+        起步更快、收尾减速更绵长，页「稳稳停住」的观感更好。导航高亮 /
+        路由推送由 ``currentChanged → _onCurrentInterfaceChanged`` 联动，
+        与官方路径一致，这里只换缓动曲线。
+        """
+        # 与 StackedWidget.setCurrentWidget 保持同等行为：直接调 view 层
+        # 传入自定义缓动（StackedWidget.setCurrentWidget 未暴露该参数），
+        # 滚动区页面回到顶部的前置逻辑一并保留。
+        if isinstance(interface, QAbstractScrollArea):
+            interface.verticalScrollBar().setValue(0)
+        self.stackedWidget.view.setCurrentWidget(
+            interface, False, True, 300, QEasingCurve.OutCubic)
 
     def removeInterface(self, interface, isDelete=False):
         """移除子页面。"""
