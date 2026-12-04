@@ -1,5 +1,4 @@
-# coding: utf-8
-"""全局配置 — 基于 qfluentwidgets QConfig。"""
+"\u5168\u5c40\u914d\u7f6e \u2014 \u57fa\u4e8e qfluentwidgets QConfig\u3002"
 
 import json
 import sys
@@ -16,7 +15,7 @@ from qfluentwidgets import (
 
 
 def _detect_project_root() -> Path:
-    """运行时项目根目录：Nuitka standalone 用 exe 所在目录，开发模式用源码路径。"""
+    "\u8fd0\u884c\u65f6\u9879\u76ee\u6839\u76ee\u5f55\uff1aNuitka standalone \u7528 exe \u6240\u5728\u76ee\u5f55\uff0c\u5f00\u53d1\u6a21\u5f0f\u7528\u6e90\u7801\u8def\u5f84\u3002"
     main = sys.modules.get("__main__")
     if main is not None and getattr(main, "__compiled__", False):
         # 打包后 sys.executable = .dist/音乐解锁工具.exe，parent = .dist/
@@ -35,26 +34,26 @@ CONFIG_PATH = str(PROJECT_ROOT / "config.json")
 
 
 def _detect_system_language() -> str:
-    """按系统语言生成默认界面语言；非中英文回退「自动」。"""
+    "\u6309\u7cfb\u7edf\u8bed\u8a00\u751f\u6210\u9ed8\u8ba4\u754c\u9762\u8bed\u8a00\uff1b\u975e\u4e2d\u82f1\u6587\u56de\u9000\u300c\u81ea\u52a8\u300d\u3002"
     try:
         from PySide6.QtCore import QLocale
+
         language = QLocale.system().language()
         if language == QLocale.Language.Chinese:
-            return "中文"
+            return "zh"
         if language == QLocale.Language.English:
-            return "英文"
+            return "en"
     except Exception:
         pass
-    return "自动"
+    return "auto"
 
 
 def _detect_system_theme_color() -> str:
-    """读取 Windows 系统强调色，返回 #AARRGGBB；不可用时回退库默认色。"""
+    "\u8bfb\u53d6 Windows \u7cfb\u7edf\u5f3a\u8c03\u8272\uff0c\u8fd4\u56de #AARRGGBB\uff1b\u4e0d\u53ef\u7528\u65f6\u56de\u9000\u5e93\u9ed8\u8ba4\u8272\u3002"
     try:
         import winreg
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM"
-        ) as key:
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as key:
             value, _ = winreg.QueryValueEx(key, "AccentColor")
         if isinstance(value, int):
             # DWM 存储为 0xAABBGGRR，转换为 #AARRGGBB
@@ -71,6 +70,7 @@ def _detect_system_theme_color() -> str:
     # 非 Windows / 注册表不可用时，若已有 GUI 应用则取 Qt 调色板
     try:
         from PySide6.QtGui import QColor, QGuiApplication, QPalette
+
         app = QGuiApplication.instance()
         if app is not None:
             role = getattr(QPalette.ColorRole, "Accent", QPalette.ColorRole.Highlight)
@@ -83,19 +83,25 @@ def _detect_system_theme_color() -> str:
 
 
 class Config(QConfig):
-    """应用配置项集合。"""
+    "\u5e94\u7528\u914d\u7f6e\u9879\u96c6\u5408\u3002"
 
     # ===== 外观：语言（自动 / 中文 / 英文） =====
     # 主题模式与主题色是 QConfig 全局项，下方并入 Appearance 分组；
     # 字体不做自定义，不写入配置文件。
     language = OptionsConfigItem(
-        "Appearance", "language", "自动", OptionsValidator(["中文", "英文", "自动"])
+        "Appearance",
+        "language",
+        "auto",
+        OptionsValidator(["zh", "en", "auto"]),
+        restart=True,
     )
 
     # ===== 基础设置：与设置页「基础设置」一一对应 =====
     # 解密引擎（默认 um / 官方 um-cli-rs）
     decrypt_engine = OptionsConfigItem(
-        "Basic", "decrypt_engine", "um",
+        "Basic",
+        "decrypt_engine",
+        "um",
         OptionsValidator(["um", "um-cli-rs"]),
     )
     # 输入 / 输出目录
@@ -115,22 +121,22 @@ class Config(QConfig):
 
     # ===== 转换选项（三态：否 / 是 / 默认） =====
     remove_source = OptionsConfigItem(
-        "Conversion", "remove_source", "默认", OptionsValidator(["否", "是", "默认"])
+        "Conversion", "remove_source", "default", OptionsValidator(["no", "yes", "default"])
     )
     verbose = OptionsConfigItem(
-        "Conversion", "verbose", "默认", OptionsValidator(["否", "是", "默认"])
+        "Conversion", "verbose", "default", OptionsValidator(["no", "yes", "default"])
     )
     overwrite = OptionsConfigItem(
-        "Conversion", "overwrite", "默认", OptionsValidator(["否", "是", "默认"])
+        "Conversion", "overwrite", "default", OptionsValidator(["no", "yes", "default"])
     )
     watch = OptionsConfigItem(
-        "Conversion", "watch", "默认", OptionsValidator(["否", "是", "默认"])
+        "Conversion", "watch", "default", OptionsValidator(["no", "yes", "default"])
     )
     update_metadata = OptionsConfigItem(
-        "Conversion", "update_metadata", "默认", OptionsValidator(["否", "是", "默认"])
+        "Conversion", "update_metadata", "default", OptionsValidator(["no", "yes", "default"])
     )
     skip_noop = OptionsConfigItem(
-        "Conversion", "skip_noop", "默认", OptionsValidator(["否", "是", "默认"])
+        "Conversion", "skip_noop", "default", OptionsValidator(["no", "yes", "default"])
     )
 
     # ===== 任务行为与编码：与六项三态选项同属 Conversion 组 =====
@@ -142,13 +148,17 @@ class Config(QConfig):
 
     # 编码设置：当前解密链路不转码，先落地策略配置供后续使用
     aac_encoder = OptionsConfigItem(
-        "Conversion", "aac_encoder", "自动选择",
-        OptionsValidator(["自动选择", "libfdk_aac", "aac"]),
+        "Conversion",
+        "aac_encoder",
+        "auto",
+        OptionsValidator(["auto", "libfdk_aac", "aac"]),
     )
     fdk_vbr = ConfigItem("Conversion", "fdk_vbr", True)
     ogg_encoder = OptionsConfigItem(
-        "Conversion", "ogg_encoder", "自动选择",
-        OptionsValidator(["自动选择", "libopus", "libvorbis"]),
+        "Conversion",
+        "ogg_encoder",
+        "auto",
+        OptionsValidator(["auto", "libopus", "libvorbis"]),
     )
 
 
@@ -170,12 +180,12 @@ qconfig.themeColor.group = "Appearance"
 # 避免两层各自硬编码。`um_default_on` 为该参数在 um v0.2.20 中的默认值
 # （见 `um.exe --help`）；um 未提供这些参数的关闭形式，故「否」只能不传参。
 CONVERSION_OPTIONS = (
-    (cfg.remove_source, "删除源文件", "--rs", False),
-    (cfg.verbose, "详细输出", "-V", False),
-    (cfg.overwrite, "覆盖输出", "--overwrite", False),
-    (cfg.watch, "监听输入目录", "--watch", False),
-    (cfg.update_metadata, "更新封面", "--update-metadata", False),
-    (cfg.skip_noop, "跳过无动作解码器", "-n", True),
+    (cfg.remove_source, "Delete source file", "--rs", False),
+    (cfg.verbose, "Verbose output", "-V", False),
+    (cfg.overwrite, "Overwrite output", "--overwrite", False),
+    (cfg.watch, "Watch input folder", "--watch", False),
+    (cfg.update_metadata, "Update cover art", "--update-metadata", False),
+    (cfg.skip_noop, "Skip no-op decoders", "-n", True),
 )
 
 # ===== 配置文件展示顺序 =====
@@ -185,21 +195,34 @@ _CONFIG_GROUP_ORDER = ("Appearance", "Basic", "Conversion")
 _CONFIG_KEY_ORDER = {
     "Appearance": ("ThemeMode", "ThemeColor", "language"),
     "Basic": (
-        "decrypt_engine", "input_dir", "output_dir",
-        "um_path", "ffmpeg_path", "qmpc_path", "um_cli_rs_path",
+        "decrypt_engine",
+        "input_dir",
+        "output_dir",
+        "um_path",
+        "ffmpeg_path",
+        "qmpc_path",
+        "um_cli_rs_path",
         "temp_cache_dir",
     ),
     "Conversion": (
-        "remove_source", "verbose", "overwrite", "watch",
-        "update_metadata", "skip_noop",
-        "reconvert_done", "parallel_enabled", "parallel_count",
-        "aac_encoder", "fdk_vbr", "ogg_encoder",
+        "remove_source",
+        "verbose",
+        "overwrite",
+        "watch",
+        "update_metadata",
+        "skip_noop",
+        "reconvert_done",
+        "parallel_enabled",
+        "parallel_count",
+        "aac_encoder",
+        "fdk_vbr",
+        "ogg_encoder",
     ),
 }
 
 
 def _reorder_config_file() -> None:
-    """把 config.json 重排为固定顺序；未知分组/键保留，避免升级后丢配置。"""
+    "\u628a config.json \u91cd\u6392\u4e3a\u56fa\u5b9a\u987a\u5e8f\uff1b\u672a\u77e5\u5206\u7ec4/\u952e\u4fdd\u7559\uff0c\u907f\u514d\u5347\u7ea7\u540e\u4e22\u914d\u7f6e\u3002"
     try:
         with open(CONFIG_PATH, encoding="utf-8-sig") as f:
             data = json.load(f)
@@ -273,7 +296,7 @@ _LEGACY_ITEM_KEYS = (
 
 
 def _read_raw_config() -> dict:
-    """读取 qconfig.load 之前的原始 JSON，供分组迁移使用。"""
+    "\u8bfb\u53d6 qconfig.load \u4e4b\u524d\u7684\u539f\u59cb JSON\uff0c\u4f9b\u5206\u7ec4\u8fc1\u79fb\u4f7f\u7528\u3002"
     try:
         with open(CONFIG_PATH, encoding="utf-8-sig") as f:
             data = json.load(f)
@@ -282,8 +305,34 @@ def _read_raw_config() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+_LEGACY_OPTION_VALUES = {
+    "\u4e2d\u6587": "zh",
+    "\u82f1\u6587": "en",
+    "\u81ea\u52a8": "auto",
+    "\u5426": "no",
+    "\u662f": "yes",
+    "\u9ed8\u8ba4": "default",
+    "\u81ea\u52a8\u9009\u62e9": "auto",
+}
+
+
+def _migrate_legacy_option_values(raw: dict) -> bool:
+    "\u628a\u65e7\u7248\u4e2d\u6587\u9009\u9879\u503c\u6539\u5199\u4e3a ASCII \u6807\u8bc6\uff1b\u8fd4\u56de\u662f\u5426\u53d1\u751f\u8fc1\u79fb\u3002"
+    migrated = False
+    for section in raw.values():
+        if not isinstance(section, dict):
+            continue
+        for key, value in section.items():
+            mapped = _LEGACY_OPTION_VALUES.get(value) if isinstance(value, str) else None
+            if mapped is None:
+                continue
+            section[key] = mapped
+            migrated = True
+    return migrated
+
+
 def _migrate_legacy_config(raw: dict) -> bool:
-    """把历史分组/键名的值迁入新结构；返回是否有迁移发生。"""
+    "\u628a\u5386\u53f2\u5206\u7ec4/\u952e\u540d\u7684\u503c\u8fc1\u5165\u65b0\u7ed3\u6784\uff1b\u8fd4\u56de\u662f\u5426\u6709\u8fc1\u79fb\u53d1\u751f\u3002"
     migrated = False
     for item, old_keys in _LEGACY_ITEM_KEYS:
         new_section = raw.get(item.group)
@@ -318,6 +367,13 @@ _DEFAULT_UM_CLI_RS = str(PROJECT_ROOT / "tools" / "um_cli_rs.exe")
 # 供下方「首次运行生成」判断
 _config_existed = Path(CONFIG_PATH).exists()
 _raw_config = _read_raw_config() if _config_existed else {}
+_values_migrated = _migrate_legacy_option_values(_raw_config)
+if _values_migrated:
+    try:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(_raw_config, f, ensure_ascii=False, indent=4)
+    except OSError:
+        pass
 
 # 无配置文件：外观默认值取系统语言 / 系统强调色，而不是写死值。
 if not _config_existed:
@@ -362,7 +418,7 @@ if not _config_existed or _config_migrated:
         qconfig.save()
     except OSError as exc:
         # 写盘失败不致命：程序仍可以内存中的值运行
-        print(f"[config] 保存配置文件失败: {exc}")
+        print(f"[config] Failed to save the config file: {exc}")
 
 # 即使本次没有迁移，也在启动时把磁盘上的顺序规整一次。
 _reorder_config_file()

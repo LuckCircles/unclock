@@ -1,5 +1,4 @@
-# coding: utf-8
-"""配置页面 —— 路径与转换选项设置。"""
+"\u914d\u7f6e\u9875\u9762 \u2014\u2014 \u8def\u5f84\u4e0e\u8f6c\u6362\u9009\u9879\u8bbe\u7f6e\u3002"
 
 from pathlib import Path
 
@@ -8,6 +7,7 @@ from PySide6.QtWidgets import QFileDialog
 from qfluentwidgets import (
     ComboBoxSettingCard,
     FluentIcon,
+    InfoBar,
     PushSettingCard,
     SettingCard,
     SettingCardGroup,
@@ -21,13 +21,13 @@ from qfluentwidgets import (
 
 from ..common.config import CONVERSION_OPTIONS, cfg
 from ..common.encoder_probe import probe_encoders, supported_hint
-from ..common.i18n import apply_language, register_retranslate_hook, translate_ui
+from ..common.i18n import translate_ui
 from ..common.signal_bus import signalBus
 from ..components.interface import Interface
 
 
 class SpinBoxSettingCard(SettingCard):
-    """带 Fluent 数字输入框的设置卡（库里只有滑块卡，无法表达 0/负数取 CPU 核数）。"""
+    "\u5e26 Fluent \u6570\u5b57\u8f93\u5165\u6846\u7684\u8bbe\u7f6e\u5361\uff08\u5e93\u91cc\u53ea\u6709\u6ed1\u5757\u5361\uff0c\u65e0\u6cd5\u8868\u8fbe 0/\u8d1f\u6570\u53d6 CPU \u6838\u6570\uff09\u3002"
 
     def __init__(self, config_item, icon, title, content, minimum, maximum, parent=None):
         super().__init__(icon, title, content, parent)
@@ -46,14 +46,7 @@ class SpinBoxSettingCard(SettingCard):
 
 
 class UniformPushSettingCard(PushSettingCard):
-    """统一高度的「选择路径」卡。
-
-    库内 ``SettingCard`` 按构造时 content 是否为空一次性 ``setFixedHeight(70/50)``，
-    路径卡初始 content 为空遂固定为 50，与相邻 70 高的卡混排时高低不齐。
-    这里固定 70，并在空路径时用「未选择路径」占位，保证所有卡高度与文案节奏一致。
-    """
-
-    _PLACEHOLDER = "未选择路径"
+    "\u7edf\u4e00\u9ad8\u5ea6\u7684\u300c\u9009\u62e9\u8def\u5f84\u300d\u5361\u3002\n\n    \u5e93\u5185 ``SettingCard`` \u6309\u6784\u9020\u65f6 content \u662f\u5426\u4e3a\u7a7a\u4e00\u6b21\u6027 ``setFixedHeight(70/50)``\uff0c\n    \u8def\u5f84\u5361\u521d\u59cb content \u4e3a\u7a7a\u9042\u56fa\u5b9a\u4e3a 50\uff0c\u4e0e\u76f8\u90bb 70 \u9ad8\u7684\u5361\u6df7\u6392\u65f6\u9ad8\u4f4e\u4e0d\u9f50\u3002\n    \u8fd9\u91cc\u56fa\u5b9a 70\uff0c\u5e76\u5728\u7a7a\u8def\u5f84\u65f6\u7528\u300c\u672a\u9009\u62e9\u8def\u5f84\u300d\u5360\u4f4d\uff0c\u4fdd\u8bc1\u6240\u6709\u5361\u9ad8\u5ea6\u4e0e\u6587\u6848\u8282\u594f\u4e00\u81f4\u3002\n"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -67,25 +60,21 @@ class UniformPushSettingCard(PushSettingCard):
         self._refresh_content()
 
     def _refresh_content(self):
-        # 无路径时不留空白：显式提示「未选择路径」；setText 已被 i18n 拦截翻译
-        self.contentLabel.setText(self._path or self._PLACEHOLDER)
+        # 无路径时不留空白：显式提示「未选择路径」
+        self.contentLabel.setText(self._path or self.tr("No path selected"))
         self.contentLabel.setVisible(True)
 
 
 class ChineseSwitchSettingCard(SwitchSettingCard):
-    """开关文案中文化。
-
-    库内 ``setValue`` 会强制写回 On/Off，仅构造时调 setOnText/setOffText
-    会在首次切换后失效，因此覆盖 setValue 一并重设中文文案。
-    """
+    "\u5f00\u5173\u6587\u6848\u4e2d\u6587\u5316\u3002\n\n    \u5e93\u5185 ``setValue`` \u4f1a\u5f3a\u5236\u5199\u56de On/Off\uff0c\u4ec5\u6784\u9020\u65f6\u8c03 setOnText/setOffText\n    \u4f1a\u5728\u9996\u6b21\u5207\u6362\u540e\u5931\u6548\uff0c\u56e0\u6b64\u8986\u76d6 setValue \u4e00\u5e76\u91cd\u8bbe\u4e2d\u6587\u6587\u6848\u3002\n"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._apply_switch_text()
 
     def _apply_switch_text(self):
-        self.switchButton.setOnText("开")
-        self.switchButton.setOffText("关")
+        self.switchButton.setOnText(self.tr("On"))
+        self.switchButton.setOffText(self.tr("Off"))
 
     def setValue(self, isChecked: bool):
         super().setValue(isChecked)
@@ -93,7 +82,7 @@ class ChineseSwitchSettingCard(SwitchSettingCard):
 
 
 class SettingInterface(Interface):
-    """配置页面。"""
+    "\u914d\u7f6e\u9875\u9762\u3002"
 
     def __init__(self, parent=None):
         super().__init__("SettingInterface", parent)
@@ -103,16 +92,26 @@ class SettingInterface(Interface):
         # OptionsConfigItem），下拉项 texts 与 config.py 重排后的
         # options（AUTO/LIGHT/DARK）一一对应。qconfig.set 只写配置 + 发
         # themeChanged，另接 comboBox 信号到 setTheme 刷新全局 QSS。
-        self.appearanceGroup = SettingCardGroup("外观设置", self.view)
+        self.appearanceGroup = SettingCardGroup(self.tr("Appearance"), self.view)
         self.themeCard = ComboBoxSettingCard(
-            qconfig.themeMode, FluentIcon.BRUSH, "主题",
-            "跟随系统：自动采用系统浅色/深色偏好；也可手动指定。",
-            ["跟随系统", "浅色模式", "深色模式"], self.appearanceGroup,
+            qconfig.themeMode,
+            FluentIcon.BRUSH,
+            self.tr("Theme"),
+            self.tr(
+                "Follow system: use the system light/dark preference automatically; you can also choose manually."
+            ),
+            [self.tr("Follow system"), self.tr("Light"), self.tr("Dark")],
+            self.appearanceGroup,
         )
         self.languageCard = ComboBoxSettingCard(
-            cfg.language, FluentIcon.LANGUAGE, "语言",
-            "中文：始终使用简体中文；英文：始终使用英文；自动：跟随系统语言。",
-            ["中文", "英文", "自动"], self.appearanceGroup,
+            cfg.language,
+            FluentIcon.LANGUAGE,
+            self.tr("Language"),
+            self.tr(
+                "Chinese: always use Simplified Chinese; English: always use English; Auto: follow the system language."
+            ),
+            ["\u4e2d\u6587", "EN", self.tr("AUTO")],
+            self.appearanceGroup,
         )
         cfg.language.valueChanged.connect(self._on_language_changed)
         self.appearanceGroup.addSettingCard(self.themeCard)
@@ -120,40 +119,63 @@ class SettingInterface(Interface):
         self.vLayout.addWidget(self.appearanceGroup)
 
         # ===== 基础设置 =====
-        self.basicGroup = SettingCardGroup("基础设置", self.view)
+        self.basicGroup = SettingCardGroup(self.tr("Basic"), self.view)
         # 解密引擎选择：选项文本顺序必须与 config.py 的 OptionsValidator 一致
         # （"um" → "um-cli-rs"）。qconfig 由卡片内部写入并持久化。
         self.engineCard = ComboBoxSettingCard(
-            cfg.decrypt_engine, FluentIcon.COMMAND_PROMPT, "解密工具",
-            "默认使用 um 链路，可切换为官方 Rust 工具 um-cli-rs。",
-            ["um", "um-cli-rs"], self.view,
+            cfg.decrypt_engine,
+            FluentIcon.COMMAND_PROMPT,
+            self.tr("Decryption tool"),
+            self.tr(
+                "Uses the um pipeline by default; switch to the official Rust tool um-cli-rs if needed."
+            ),
+            ["um", "um-cli-rs"],
+            self.view,
         )
         self.inputCard = UniformPushSettingCard(
-            "选择目录", FluentIcon.FOLDER, "输入目录",
-            cfg.input_dir.value or "", self.view,
+            self.tr("Choose folder"),
+            FluentIcon.FOLDER,
+            self.tr("Input folder"),
+            cfg.input_dir.value or "",
+            self.view,
         )
         self.outputCard = UniformPushSettingCard(
-            "选择目录", FluentIcon.FOLDER, "输出目录",
-            cfg.output_dir.value or "", self.view,
+            self.tr("Choose folder"),
+            FluentIcon.FOLDER,
+            self.tr("Output folder"),
+            cfg.output_dir.value or "",
+            self.view,
         )
         # 四项工具路径以配置为唯一真源：config.py 启动时已把 tools/ 内置 exe
         # 回退进 cfg（内置不存在则留空），构造时直接显示，不再等检测信号回填。
         # 首页检测状态与这里共用同一份 cfg 路径，避免两处显示互相打架。
         self.umPathCard = UniformPushSettingCard(
-            "选择文件", FluentIcon.COMMAND_PROMPT, "um 路径",
-            self._existing_path(cfg.um_path), self.view,
+            self.tr("Choose file"),
+            FluentIcon.COMMAND_PROMPT,
+            self.tr("um path"),
+            self._existing_path(cfg.um_path),
+            self.view,
         )
         self.ffmpegPathCard = UniformPushSettingCard(
-            "选择文件", FluentIcon.VIDEO, "ffmpeg 路径",
-            self._existing_path(cfg.ffmpeg_path), self.view,
+            self.tr("Choose file"),
+            FluentIcon.VIDEO,
+            self.tr("ffmpeg path"),
+            self._existing_path(cfg.ffmpeg_path),
+            self.view,
         )
         self.qmpcPathCard = UniformPushSettingCard(
-            "选择文件", FluentIcon.COMMAND_PROMPT, "qmpc-mmkv-cli 路径",
-            self._existing_path(cfg.qmpc_path), self.view,
+            self.tr("Choose file"),
+            FluentIcon.COMMAND_PROMPT,
+            self.tr("qmpc-mmkv-cli path"),
+            self._existing_path(cfg.qmpc_path),
+            self.view,
         )
         self.umCliRsPathCard = UniformPushSettingCard(
-            "选择文件", FluentIcon.COMMAND_PROMPT, "um-cli-rs 路径",
-            self._existing_path(cfg.um_cli_rs_path), self.view,
+            self.tr("Choose file"),
+            FluentIcon.COMMAND_PROMPT,
+            self.tr("um-cli-rs path"),
+            self._existing_path(cfg.um_cli_rs_path),
+            self.view,
         )
         self._tool_cards = {
             "um": (self.umPathCard, cfg.um_path),
@@ -163,12 +185,20 @@ class SettingInterface(Interface):
         }
         # 空值统一显示「未选择路径」；临时目录不选即用系统临时目录，见按钮 tooltip
         self.tempDirCard = UniformPushSettingCard(
-            "选择目录", FluentIcon.FOLDER, "临时缓存目录",
-            cfg.temp_dir.value or "", self.view,
+            self.tr("Choose folder"),
+            FluentIcon.FOLDER,
+            self.tr("Temporary cache folder"),
+            cfg.temp_dir.value or "",
+            self.view,
         )
         for card in (
-            self.engineCard, self.inputCard, self.outputCard, self.umPathCard,
-            self.ffmpegPathCard, self.qmpcPathCard, self.umCliRsPathCard,
+            self.engineCard,
+            self.inputCard,
+            self.outputCard,
+            self.umPathCard,
+            self.ffmpegPathCard,
+            self.qmpcPathCard,
+            self.umCliRsPathCard,
             self.tempDirCard,
         ):
             self.basicGroup.addSettingCard(card)
@@ -177,51 +207,89 @@ class SettingInterface(Interface):
         # 「选择目录 / 选择文件」按钮提示：Fluent ToolTip（进入 300ms 显示）
         self._buttonTips = []
         for btn, tip in (
-            (self.inputCard.button, "<b>选择目录</b><br/>设置加密音乐所在的输入目录"),
-            (self.outputCard.button, "<b>选择目录</b><br/>设置解密结果的输出目录"),
-            (self.umPathCard.button, "<b>选择文件</b><br/>指定 um.exe 的路径"),
-            (self.ffmpegPathCard.button, "<b>选择文件</b><br/>指定 ffmpeg.exe 的路径"),
-            (self.qmpcPathCard.button, "<b>选择文件</b><br/>指定 qmpc-mmkv-cli.exe 的路径"),
-            (self.umCliRsPathCard.button, "<b>选择文件</b><br/>指定 um_cli_rs.exe 的路径（选择 Rust 引擎时使用）"),
-            (self.tempDirCard.button, "<b>选择目录</b><br/>转换产生的中间文件会保存在这里；启动时自动清理历史缓存；不选则使用系统临时目录"),
+            (
+                self.inputCard.button,
+                self.tr("<b>Choose folder</b><br/>Set the folder containing encrypted music"),
+            ),
+            (
+                self.outputCard.button,
+                self.tr("<b>Choose folder</b><br/>Set the folder for decryption results"),
+            ),
+            (self.umPathCard.button, self.tr("<b>Choose file</b><br/>Specify the path to um.exe")),
+            (
+                self.ffmpegPathCard.button,
+                self.tr("<b>Choose file</b><br/>Specify the path to ffmpeg.exe"),
+            ),
+            (
+                self.qmpcPathCard.button,
+                self.tr("<b>Choose file</b><br/>Specify the path to qmpc-mmkv-cli.exe"),
+            ),
+            (
+                self.umCliRsPathCard.button,
+                self.tr(
+                    "<b>Choose file</b><br/>Specify the path to um_cli_rs.exe (used when the Rust engine is selected)"
+                ),
+            ),
+            (
+                self.tempDirCard.button,
+                self.tr(
+                    "<b>Choose folder</b><br/>Intermediate files are saved here; stale cache is cleared on startup; if unset, the system temporary folder is used"
+                ),
+            ),
         ):
             btn.setToolTip(tip)
             btn.setToolTipDuration(-1)  # 鼠标移开才隐藏
-            tip_filter = ToolTipFilter(
-                btn, showDelay=300, position=ToolTipPosition.TOP
-            )
+            tip_filter = ToolTipFilter(btn, showDelay=300, position=ToolTipPosition.TOP)
             btn.installEventFilter(tip_filter)
             self._buttonTips.append(tip_filter)
 
         # ===== 转换设置 =====
-        self.convGroup = SettingCardGroup("转换设置", self.view)
+        self.convGroup = SettingCardGroup(self.tr("Conversion"), self.view)
         # 选项元数据由 common 层提供，service 与 view 共用同一份，避免参数/默认值漂移
         self._convCards: list[tuple[ComboBoxSettingCard, str, bool]] = []
         for config_item, label, arg, um_default_on in CONVERSION_OPTIONS:
             card = ComboBoxSettingCard(
-                config_item, FluentIcon.SETTING, label,
-                self._conv_hint(arg, um_default_on), ["否", "是", "默认"], self.convGroup,
+                config_item,
+                FluentIcon.SETTING,
+                translate_ui(label),
+                self._conv_hint(arg, um_default_on),
+                [self.tr("No"), self.tr("Yes"), self.tr("Default")],
+                self.convGroup,
             )
             self._convCards.append((card, arg, um_default_on))
             self.convGroup.addSettingCard(card)
         self.vLayout.addWidget(self.convGroup)
 
         # ===== 任务行为 =====
-        self.behaviorGroup = SettingCardGroup("任务行为", self.view)
+        self.behaviorGroup = SettingCardGroup(self.tr("Task behavior"), self.view)
         self.parallelCard = ChineseSwitchSettingCard(
-            FluentIcon.PLAY, "并行转换",
-            "开启后多个文件可同时解密；关闭则按顺序串行处理。",
-            cfg.parallel_enabled, self.behaviorGroup,
+            FluentIcon.PLAY,
+            self.tr("Parallel conversion"),
+            self.tr(
+                "When enabled, multiple files are decrypted at once; when disabled, they are processed sequentially."
+            ),
+            cfg.parallel_enabled,
+            self.behaviorGroup,
         )
         self.parallelCountCard = SpinBoxSettingCard(
-            cfg.parallel_count, FluentIcon.SETTING, "并行数量",
-            "0 或负数表示使用 CPU 核心数；实际执行时大于 256 按 256 计。",
-            -1, 256, self.behaviorGroup,
+            cfg.parallel_count,
+            FluentIcon.SETTING,
+            self.tr("Parallel count"),
+            self.tr(
+                "0 or a negative value uses the CPU core count; values above 256 are capped at 256."
+            ),
+            -1,
+            256,
+            self.behaviorGroup,
         )
         self.reconvertCard = ChineseSwitchSettingCard(
-            FluentIcon.SYNC, "覆盖已转换",
-            "开启后重新解密已成功解密的文件；关闭则自动跳过已解密文件，仅处理待解密/失败项。",
-            cfg.reconvert_done, self.behaviorGroup,
+            FluentIcon.SYNC,
+            self.tr("Overwrite converted files"),
+            self.tr(
+                "When enabled, successfully decrypted files are decrypted again; otherwise they are skipped and only pending/failed items are processed."
+            ),
+            cfg.reconvert_done,
+            self.behaviorGroup,
         )
         for card in (self.reconvertCard, self.parallelCard, self.parallelCountCard):
             self.behaviorGroup.addSettingCard(card)
@@ -232,28 +300,45 @@ class SettingInterface(Interface):
 
         # ===== 编码设置 =====
         # 当前解密链路不转码，编码器选择先落地为策略配置；探测结果在此如实展示。
-        self.encodingGroup = SettingCardGroup("编码设置", self.view)
+        self.encodingGroup = SettingCardGroup(self.tr("Encoding"), self.view)
         self.ffmpegEncoderCard = SettingCard(
-            FluentIcon.VIDEO, "FFmpeg",
-            "正在探测可用编码器...", self.encodingGroup,
+            FluentIcon.VIDEO,
+            "FFmpeg",
+            self.tr("Detecting available encoders..."),
+            self.encodingGroup,
         )
         self.aacCard = ComboBoxSettingCard(
-            cfg.aac_encoder, FluentIcon.MUSIC, "AAC 编码器",
-            "自动选择按 libfdk_aac → aac 降级；显式选择要求 ffmpeg 支持。",
-            ["自动选择", "libfdk_aac", "aac"], self.encodingGroup,
+            cfg.aac_encoder,
+            FluentIcon.MUSIC,
+            self.tr("AAC encoder"),
+            self.tr(
+                "Auto falls back from libfdk_aac to aac; an explicit choice must be supported by ffmpeg."
+            ),
+            [self.tr("Auto select"), "libfdk_aac", "aac"],
+            self.encodingGroup,
         )
         self.fdkVbrCard = ChineseSwitchSettingCard(
-            FluentIcon.SETTING, "FDK 编码器：使用动态码率 (VBR)",
-            "开启用 VBR 5，关闭用固定 192k；仅 libfdk_aac 生效。",
-            cfg.fdk_vbr, self.encodingGroup,
+            FluentIcon.SETTING,
+            self.tr("FDK encoder: use variable bitrate (VBR)"),
+            self.tr("Enabled uses VBR 5, disabled uses a fixed 192k. Only applies to libfdk_aac."),
+            cfg.fdk_vbr,
+            self.encodingGroup,
         )
         self.oggCard = ComboBoxSettingCard(
-            cfg.ogg_encoder, FluentIcon.MUSIC, "OGG 编码器",
-            "自动选择按 libopus → libvorbis 降级；苹果设备原生不支持 ogg。",
-            ["自动选择", "libopus", "libvorbis"], self.encodingGroup,
+            cfg.ogg_encoder,
+            FluentIcon.MUSIC,
+            self.tr("OGG encoder"),
+            self.tr(
+                "Auto falls back from libopus to libvorbis; Apple devices do not support ogg natively."
+            ),
+            [self.tr("Auto select"), "libopus", "libvorbis"],
+            self.encodingGroup,
         )
         for card in (
-            self.ffmpegEncoderCard, self.fdkVbrCard, self.aacCard, self.oggCard,
+            self.ffmpegEncoderCard,
+            self.fdkVbrCard,
+            self.aacCard,
+            self.oggCard,
         ):
             self.encodingGroup.addSettingCard(card)
         self.vLayout.addWidget(self.encodingGroup)
@@ -275,67 +360,60 @@ class SettingInterface(Interface):
         signalBus.tools_detected.connect(self._on_tools_detected)
         # 编码器探测延后到事件循环，避免构造设置页时同步启 ffmpeg 阻塞界面
         QTimer.singleShot(0, self._refresh_encoder_hint)
-        # 语言切换时重建动态拼接文案（参数提示 / 编码器提示）
-        register_retranslate_hook(self._retranslate_dynamic_texts)
 
     @staticmethod
     def _existing_path(config_item) -> str:
-        """配置中的工具路径：文件真实存在才返回，否则空串（卡片显示「未选择路径」）。"""
+        "\u914d\u7f6e\u4e2d\u7684\u5de5\u5177\u8def\u5f84\uff1a\u6587\u4ef6\u771f\u5b9e\u5b58\u5728\u624d\u8fd4\u56de\uff0c\u5426\u5219\u7a7a\u4e32\uff08\u5361\u7247\u663e\u793a\u300c\u672a\u9009\u62e9\u8def\u5f84\u300d\uff09\u3002"
         value = str(config_item.value or "")
         return value if value and Path(value).is_file() else ""
 
     @staticmethod
     def _conv_hint(arg: str, um_default_on: bool) -> str:
-        """拼装转换选项卡的参数提示；状态词经 translate_ui 按当前语言输出。"""
-        state = translate_ui("默认开启" if um_default_on else "默认关闭")
-        hint = f"{translate_ui('对应参数:')} {arg} · {state}"
+        "\u62fc\u88c5\u8f6c\u6362\u9009\u9879\u5361\u7684\u53c2\u6570\u63d0\u793a\uff1b\u72b6\u6001\u8bcd\u7ecf translate_ui \u6309\u5f53\u524d\u8bed\u8a00\u8f93\u51fa\u3002"
+        state = translate_ui("on by default" if um_default_on else "off by default")
+        hint = f"{translate_ui('Argument:')} {arg} · {state}"
         if um_default_on:
             # um 未提供关闭参数：明确告知用户「否」无法关闭，避免静默误导
-            hint += translate_ui("（无关闭参数，选“否”仍按默认执行）")
+            hint += translate_ui('(No disable argument; choosing "No" still follows the default.)')
         return hint
 
-    def _retranslate_dynamic_texts(self):
-        """语言切换后重建动态拼接的提示文案（查表无法还原拼接结果）。"""
-        for card, arg, um_default_on in self._convCards:
-            card.setContent(self._conv_hint(arg, um_default_on))
-        self._refresh_encoder_hint()
-
     def _on_language_changed(self, value=None):
-        """语言切换：替换翻译器并重翻译当前界面，无需重启。"""
-        apply_language()
+        "\u8bed\u8a00\u5207\u6362\uff1a\u7ffb\u8bd1\u5668\u5728\u542f\u52a8\u65f6\u88c5\u8f7d\uff0c\u6539\u52a8\u9700\u91cd\u542f\u751f\u6548\u3002"
+        InfoBar.success(
+            self.tr("Settings updated"),
+            self.tr("The configuration takes effect after restart"),
+            duration=1500,
+            parent=self,
+        )
 
     def _on_parallel_enabled_changed(self, enabled=None):
-        """并行数量随并行转换开关启用 / 禁用。"""
+        "\u5e76\u884c\u6570\u91cf\u968f\u5e76\u884c\u8f6c\u6362\u5f00\u5173\u542f\u7528 / \u7981\u7528\u3002"
         value = cfg.parallel_enabled.value if enabled is None else enabled
         self.parallelCountCard.setEnabled(bool(value))
 
     def _refresh_encoder_hint(self):
-        """刷新 FFmpeg 卡上真实可用的编码器列表。"""
+        "\u5237\u65b0 FFmpeg \u5361\u4e0a\u771f\u5b9e\u53ef\u7528\u7684\u7f16\u7801\u5668\u5217\u8868\u3002"
         available = probe_encoders(str(cfg.ffmpeg_path.value))
         self.ffmpegEncoderCard.setContent(
-            f"{translate_ui('支持编码器：')}{supported_hint(available)}"
+            f"{translate_ui('Available encoders: ')}{supported_hint(available)}"
         )
 
     def _on_theme_changed(self, index):
-        """应用主题：setTheme 内部刷新全局样式表并持久化 themeMode。
-
-        下拉项 userData 存的是 Theme 枚举（ComboBoxSettingCard 写入 options）；
-        qconfig.set 已由卡片内部先执行，这里补做全局 QSS 刷新。
-        """
+        "\u5e94\u7528\u4e3b\u9898\uff1asetTheme \u5185\u90e8\u5237\u65b0\u5168\u5c40\u6837\u5f0f\u8868\u5e76\u6301\u4e45\u5316 themeMode\u3002\n\n        \u4e0b\u62c9\u9879 userData \u5b58\u7684\u662f Theme \u679a\u4e3e\uff08ComboBoxSettingCard \u5199\u5165 options\uff09\uff1b\n        qconfig.set \u5df2\u7531\u5361\u7247\u5185\u90e8\u5148\u6267\u884c\uff0c\u8fd9\u91cc\u8865\u505a\u5168\u5c40 QSS \u5237\u65b0\u3002\n"
         if index < 0:
             return
         setTheme(self.themeCard.comboBox.itemData(index))
 
     def _on_tool_status(self, key: str, *_args):
-        """检测逐项到达：按配置刷新路径卡，不用 READY/MISS 改写显示。"""
+        "\u68c0\u6d4b\u9010\u9879\u5230\u8fbe\uff1a\u6309\u914d\u7f6e\u5237\u65b0\u8def\u5f84\u5361\uff0c\u4e0d\u7528 READY/MISS \u6539\u5199\u663e\u793a\u3002"
         self._sync_tool_path(key)
 
     def _on_tools_detected(self, _report=None):
-        """整批检测结束再刷新一次，兜住遗漏的逐项信号。"""
+        "\u6574\u6279\u68c0\u6d4b\u7ed3\u675f\u518d\u5237\u65b0\u4e00\u6b21\uff0c\u515c\u4f4f\u9057\u6f0f\u7684\u9010\u9879\u4fe1\u53f7\u3002"
         self.refresh_tool_paths()
 
     def _sync_tool_path(self, key: str):
-        """以配置为唯一真源：路径文件存在才显示，否则显示「未选择路径」。"""
+        "\u4ee5\u914d\u7f6e\u4e3a\u552f\u4e00\u771f\u6e90\uff1a\u8def\u5f84\u6587\u4ef6\u5b58\u5728\u624d\u663e\u793a\uff0c\u5426\u5219\u663e\u793a\u300c\u672a\u9009\u62e9\u8def\u5f84\u300d\u3002"
         entry = self._tool_cards.get(key)
         if entry is None:
             return
@@ -343,33 +421,33 @@ class SettingInterface(Interface):
         card.setContent(self._existing_path(config_item))
 
     def refresh_tool_paths(self):
-        """手动选择 / 自动下载写回配置后即时刷新，一律以磁盘实况为准。"""
+        "\u624b\u52a8\u9009\u62e9 / \u81ea\u52a8\u4e0b\u8f7d\u5199\u56de\u914d\u7f6e\u540e\u5373\u65f6\u5237\u65b0\uff0c\u4e00\u5f8b\u4ee5\u78c1\u76d8\u5b9e\u51b5\u4e3a\u51c6\u3002"
         for key in self._tool_cards:
             self._sync_tool_path(key)
 
     def _select_input(self):
-        folder = QFileDialog.getExistingDirectory(self, "选择输入目录")
+        folder = QFileDialog.getExistingDirectory(self, self.tr("Choose the input folder"))
         if not folder:
             return
         qconfig.set(cfg.input_dir, folder)
         self.inputCard.setContent(folder)
-        message = translate_ui("输入目录已切换为: %1").replace("%1", folder)
+        message = translate_ui("Input folder changed to: %1").replace("%1", folder)
         signalBus.log_emitted.emit(message, "info")
         signalBus.paths_changed.emit()
 
     def _select_output(self):
-        folder = QFileDialog.getExistingDirectory(self, "选择输出目录")
+        folder = QFileDialog.getExistingDirectory(self, self.tr("Choose the output folder"))
         if not folder:
             return
         qconfig.set(cfg.output_dir, folder)
         self.outputCard.setContent(folder)
-        message = translate_ui("输出目录已切换为: %1").replace("%1", folder)
+        message = translate_ui("Output folder changed to: %1").replace("%1", folder)
         signalBus.log_emitted.emit(message, "info")
         signalBus.paths_changed.emit()
 
     def _select_um(self):
         file, _ = QFileDialog.getOpenFileName(
-            self, "选择 um.exe", "", "Executable (*.exe)"
+            self, self.tr("Select um.exe"), "", "Executable (*.exe)"
         )
         if file:
             qconfig.set(cfg.um_path, file)
@@ -378,7 +456,7 @@ class SettingInterface(Interface):
 
     def _select_ffmpeg(self):
         file, _ = QFileDialog.getOpenFileName(
-            self, "选择 ffmpeg.exe", "", "Executable (*.exe)"
+            self, self.tr("Select ffmpeg.exe"), "", "Executable (*.exe)"
         )
         if file:
             qconfig.set(cfg.ffmpeg_path, file)
@@ -388,7 +466,7 @@ class SettingInterface(Interface):
 
     def _select_qmpc(self):
         file, _ = QFileDialog.getOpenFileName(
-            self, "选择 qmpc-mmkv-cli.exe", "", "Executable (*.exe)"
+            self, self.tr("Select qmpc-mmkv-cli.exe"), "", "Executable (*.exe)"
         )
         if file:
             qconfig.set(cfg.qmpc_path, file)
@@ -397,7 +475,7 @@ class SettingInterface(Interface):
 
     def _select_um_cli_rs(self):
         file, _ = QFileDialog.getOpenFileName(
-            self, "选择 um_cli_rs.exe", "", "Executable (*.exe)"
+            self, self.tr("Select um_cli_rs.exe"), "", "Executable (*.exe)"
         )
         if file:
             qconfig.set(cfg.um_cli_rs_path, file)
@@ -406,11 +484,11 @@ class SettingInterface(Interface):
 
     def _select_temp_dir(self):
         folder = QFileDialog.getExistingDirectory(
-            self, "选择临时缓存目录", cfg.temp_dir.value or ""
+            self, self.tr("Choose the temporary cache folder"), cfg.temp_dir.value or ""
         )
         if not folder:
             return
         qconfig.set(cfg.temp_dir, folder)
         self.tempDirCard.setContent(folder)
-        message = translate_ui("临时缓存目录已设为: %1").replace("%1", folder)
+        message = translate_ui("Temporary cache folder set to: %1").replace("%1", folder)
         signalBus.log_emitted.emit(message, "info")

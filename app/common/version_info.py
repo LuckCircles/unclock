@@ -1,10 +1,4 @@
-# coding: utf-8
-"""Windows 文件属性版本读取 —— 仅用标准库，供工具检测优先取版本号。
-
-资源管理器「属性 → 详细信息 → 文件版本 / 产品版本」对应 PE 的 VS_VERSIONINFO
-字符串资源；Go 编译的 exe 通常没有该资源，此时返回 ``None``，由调用方回退到
-命令行版本参数。非 Windows 平台同样返回 ``None``。
-"""
+"Windows \u6587\u4ef6\u5c5e\u6027\u7248\u672c\u8bfb\u53d6 \u2014\u2014 \u4ec5\u7528\u6807\u51c6\u5e93\uff0c\u4f9b\u5de5\u5177\u68c0\u6d4b\u4f18\u5148\u53d6\u7248\u672c\u53f7\u3002\n\n\u8d44\u6e90\u7ba1\u7406\u5668\u300c\u5c5e\u6027 \u2192 \u8be6\u7ec6\u4fe1\u606f \u2192 \u6587\u4ef6\u7248\u672c / \u4ea7\u54c1\u7248\u672c\u300d\u5bf9\u5e94 PE \u7684 VS_VERSIONINFO\n\u5b57\u7b26\u4e32\u8d44\u6e90\uff1bGo \u7f16\u8bd1\u7684 exe \u901a\u5e38\u6ca1\u6709\u8be5\u8d44\u6e90\uff0c\u6b64\u65f6\u8fd4\u56de ``None``\uff0c\u7531\u8c03\u7528\u65b9\u56de\u9000\u5230\n\u547d\u4ee4\u884c\u7248\u672c\u53c2\u6570\u3002\u975e Windows \u5e73\u53f0\u540c\u6837\u8fd4\u56de ``None``\u3002\n"
 
 import ctypes
 import struct
@@ -13,10 +7,7 @@ from pathlib import Path
 
 
 def read_file_version(path) -> str | None:
-    """从 exe 文件属性读取版本号，无法提取时返回 ``None``。
-
-    优先级：FileVersion → ProductVersion → VS_FIXEDFILEINFO 数字版本。
-    """
+    "\u4ece exe \u6587\u4ef6\u5c5e\u6027\u8bfb\u53d6\u7248\u672c\u53f7\uff0c\u65e0\u6cd5\u63d0\u53d6\u65f6\u8fd4\u56de ``None``\u3002\n\n    \u4f18\u5148\u7ea7\uff1aFileVersion \u2192 ProductVersion \u2192 VS_FIXEDFILEINFO \u6570\u5b57\u7248\u672c\u3002\n"
     if sys.platform != "win32":
         return None
 
@@ -37,9 +28,7 @@ def read_file_version(path) -> str | None:
             return None
 
         get_info = version_dll.GetFileVersionInfoW
-        get_info.argtypes = [
-            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p
-        ]
+        get_info.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
         get_info.restype = wintypes.BOOL
         buffer = ctypes.create_string_buffer(size)
         if not get_info(file_path, 0, size, buffer):

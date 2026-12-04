@@ -1,24 +1,11 @@
-# coding: utf-8
-"""内嵌专辑封面提取与缓存（纯逻辑层，不依赖 app 的 UI 层）。
-
-FLAC 的 PICTURE 块与 MP3 的 ID3v2 APIC 帧直接读标签块取图（纯 Python、
-毫秒级，无需启动 ffmpeg），返回**容器内原始图片字节**（PNG 或 JPEG）。
-QImage 可同时解码两种格式，因此列表/详情展示零转码；只有「保存封面」把
-原始图转成 PNG 写到固定的 ``<歌名>.png``（`cover_bytes_to_png`）。无法识别
-的容器或标签损坏才回退 ffmpeg（其输出为 PNG）。无封面 / 损坏 / 超时全部
-静默返回 ``None``，绝不抛异常打断调用方。
-
-缓存以 ``(路径, mtime)`` 为键，mtime 变化即失效（刷新后文件被覆盖也能
-拿到新封面）；``None`` 也是有效缓存值（表示该文件确认无封面），避免对
-无封面文件反复探测。使用 OrderedDict 做 LRU 上限，防止千级文件缓存无限增长。
-"""
+"\u5185\u5d4c\u4e13\u8f91\u5c01\u9762\u63d0\u53d6\u4e0e\u7f13\u5b58\uff08\u7eaf\u903b\u8f91\u5c42\uff0c\u4e0d\u4f9d\u8d56 app \u7684 UI \u5c42\uff09\u3002\n\nFLAC \u7684 PICTURE \u5757\u4e0e MP3 \u7684 ID3v2 APIC \u5e27\u76f4\u63a5\u8bfb\u6807\u7b7e\u5757\u53d6\u56fe\uff08\u7eaf Python\u3001\n\u6beb\u79d2\u7ea7\uff0c\u65e0\u9700\u542f\u52a8 ffmpeg\uff09\uff0c\u8fd4\u56de**\u5bb9\u5668\u5185\u539f\u59cb\u56fe\u7247\u5b57\u8282**\uff08PNG \u6216 JPEG\uff09\u3002\nQImage \u53ef\u540c\u65f6\u89e3\u7801\u4e24\u79cd\u683c\u5f0f\uff0c\u56e0\u6b64\u5217\u8868/\u8be6\u60c5\u5c55\u793a\u96f6\u8f6c\u7801\uff1b\u53ea\u6709\u300c\u4fdd\u5b58\u5c01\u9762\u300d\u628a\n\u539f\u59cb\u56fe\u8f6c\u6210 PNG \u5199\u5230\u56fa\u5b9a\u7684 ``<\u6b4c\u540d>.png``\uff08`cover_bytes_to_png`\uff09\u3002\u65e0\u6cd5\u8bc6\u522b\n\u7684\u5bb9\u5668\u6216\u6807\u7b7e\u635f\u574f\u624d\u56de\u9000 ffmpeg\uff08\u5176\u8f93\u51fa\u4e3a PNG\uff09\u3002\u65e0\u5c01\u9762 / \u635f\u574f / \u8d85\u65f6\u5168\u90e8\n\u9759\u9ed8\u8fd4\u56de ``None``\uff0c\u7edd\u4e0d\u629b\u5f02\u5e38\u6253\u65ad\u8c03\u7528\u65b9\u3002\n\n\u7f13\u5b58\u4ee5 ``(\u8def\u5f84, mtime)`` \u4e3a\u952e\uff0cmtime \u53d8\u5316\u5373\u5931\u6548\uff08\u5237\u65b0\u540e\u6587\u4ef6\u88ab\u8986\u76d6\u4e5f\u80fd\n\u62ff\u5230\u65b0\u5c01\u9762\uff09\uff1b``None`` \u4e5f\u662f\u6709\u6548\u7f13\u5b58\u503c\uff08\u8868\u793a\u8be5\u6587\u4ef6\u786e\u8ba4\u65e0\u5c01\u9762\uff09\uff0c\u907f\u514d\u5bf9\n\u65e0\u5c01\u9762\u6587\u4ef6\u53cd\u590d\u63a2\u6d4b\u3002\u4f7f\u7528 OrderedDict \u505a LRU \u4e0a\u9650\uff0c\u9632\u6b62\u5343\u7ea7\u6587\u4ef6\u7f13\u5b58\u65e0\u9650\u589e\u957f\u3002\n"
 
 import os
 import subprocess
 import threading
 from collections import OrderedDict
 
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QImage
 
 # 缓存未命中哨兵（区分「未缓存」与「已缓存且确认无封面」的 None）
@@ -42,10 +29,7 @@ def _syncsafe(data: bytes) -> int:
 
 
 def _read_flac_picture(path: str) -> "tuple[bytes | None, bool]":
-    """读 FLAC PICTURE 块，返回 ``(原始图片字节, 是否识别容器)``。
-
-    识别但无 PICTURE 块时返回 ``(None, True)``，调用方据此**不启动 ffmpeg**。
-    """
+    "\u8bfb FLAC PICTURE \u5757\uff0c\u8fd4\u56de ``(\u539f\u59cb\u56fe\u7247\u5b57\u8282, \u662f\u5426\u8bc6\u522b\u5bb9\u5668)``\u3002\n\n    \u8bc6\u522b\u4f46\u65e0 PICTURE \u5757\u65f6\u8fd4\u56de ``(None, True)``\uff0c\u8c03\u7528\u65b9\u636e\u6b64**\u4e0d\u542f\u52a8 ffmpeg**\u3002\n"
     try:
         with open(path, "rb") as f:
             if f.read(4) != b"fLaC":
@@ -85,7 +69,7 @@ def _read_flac_picture(path: str) -> "tuple[bytes | None, bool]":
 
 
 def _read_id3_picture(path: str) -> "tuple[bytes | None, bool]":
-    """读 MP3 ID3v2 的 APIC（v2.2 为 PIC）帧，返回同上。"""
+    "\u8bfb MP3 ID3v2 \u7684 APIC\uff08v2.2 \u4e3a PIC\uff09\u5e27\uff0c\u8fd4\u56de\u540c\u4e0a\u3002"
     try:
         with open(path, "rb") as f:
             if f.read(3) != b"ID3":
@@ -129,7 +113,7 @@ def _read_id3_picture(path: str) -> "tuple[bytes | None, bool]":
                 desc_end = body.find(terminator, offset)
                 if desc_end < 0:
                     continue
-                data = body[desc_end + len(terminator):]
+                data = body[desc_end + len(terminator) :]
                 return (data or None), True
             return None, True
     except (OSError, ValueError, IndexError):
@@ -137,11 +121,7 @@ def _read_id3_picture(path: str) -> "tuple[bytes | None, bool]":
 
 
 def read_embedded_cover(audio_path: str) -> "tuple[bytes | None, bool]":
-    """从已知容器直接读内嵌图片，返回 ``(原始图片字节, 容器是否可识别)``。
-
-    当前实现覆盖 FLAC 与 MP3（实测音乐库的全部格式）；其它后缀返回
-    ``(None, False)``，由调用方回退 ffmpeg，保证格式兼容不回退。
-    """
+    "\u4ece\u5df2\u77e5\u5bb9\u5668\u76f4\u63a5\u8bfb\u5185\u5d4c\u56fe\u7247\uff0c\u8fd4\u56de ``(\u539f\u59cb\u56fe\u7247\u5b57\u8282, \u5bb9\u5668\u662f\u5426\u53ef\u8bc6\u522b)``\u3002\n\n    \u5f53\u524d\u5b9e\u73b0\u8986\u76d6 FLAC \u4e0e MP3\uff08\u5b9e\u6d4b\u97f3\u4e50\u5e93\u7684\u5168\u90e8\u683c\u5f0f\uff09\uff1b\u5176\u5b83\u540e\u7f00\u8fd4\u56de\n    ``(None, False)``\uff0c\u7531\u8c03\u7528\u65b9\u56de\u9000 ffmpeg\uff0c\u4fdd\u8bc1\u683c\u5f0f\u517c\u5bb9\u4e0d\u56de\u9000\u3002\n"
     if not audio_path or not os.path.isfile(audio_path):
         return None, False
     lower = audio_path.lower()
@@ -153,11 +133,7 @@ def read_embedded_cover(audio_path: str) -> "tuple[bytes | None, bool]":
 
 
 def cover_bytes_to_png(data: bytes) -> bytes | None:
-    """原始封面字节（JPEG/PNG）→ PNG 字节；本身是 PNG 则原样返回。
-
-    只在用户点击「保存封面」时调用：800×800 JPEG 转 PNG 实测约 226ms，
-    不能放到每张卡片的后台探测路径里。
-    """
+    "\u539f\u59cb\u5c01\u9762\u5b57\u8282\uff08JPEG/PNG\uff09\u2192 PNG \u5b57\u8282\uff1b\u672c\u8eab\u662f PNG \u5219\u539f\u6837\u8fd4\u56de\u3002\n\n    \u53ea\u5728\u7528\u6237\u70b9\u51fb\u300c\u4fdd\u5b58\u5c01\u9762\u300d\u65f6\u8c03\u7528\uff1a800\u00d7800 JPEG \u8f6c PNG \u5b9e\u6d4b\u7ea6 226ms\uff0c\n    \u4e0d\u80fd\u653e\u5230\u6bcf\u5f20\u5361\u7247\u7684\u540e\u53f0\u63a2\u6d4b\u8def\u5f84\u91cc\u3002\n"
     if not data:
         return None
     if data.startswith(_PNG_SIGNATURE):
@@ -180,15 +156,25 @@ def cover_bytes_to_png(data: bytes) -> bytes | None:
 
 
 def _ffmpeg_cover_bytes(ffmpeg_path: str, audio_path: str) -> bytes | None:
-    """原 ffmpeg 路径：把首张内嵌图编码为 PNG 输出，作为不可识别格式的兜底。"""
+    "\u539f ffmpeg \u8def\u5f84\uff1a\u628a\u9996\u5f20\u5185\u5d4c\u56fe\u7f16\u7801\u4e3a PNG \u8f93\u51fa\uff0c\u4f5c\u4e3a\u4e0d\u53ef\u8bc6\u522b\u683c\u5f0f\u7684\u515c\u5e95\u3002"
     if not ffmpeg_path or not os.path.isfile(ffmpeg_path):
         return None
     cmd = [
-        ffmpeg_path, "-hide_banner", "-loglevel", "error",
-        "-i", audio_path,
-        "-map", "0:v:0?",
-        "-frames:v", "1",
-        "-f", "image2pipe", "-vcodec", "png", "pipe:1",
+        ffmpeg_path,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        audio_path,
+        "-map",
+        "0:v:0?",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "png",
+        "pipe:1",
     ]
     kwargs = {
         "stdout": subprocess.PIPE,
@@ -208,12 +194,7 @@ def _ffmpeg_cover_bytes(ffmpeg_path: str, audio_path: str) -> bytes | None:
 
 
 def extract_cover_bytes(ffmpeg_path: str, audio_path: str) -> bytes | None:
-    """提取内嵌封面，返回**原始图片字节**（PNG 或 JPEG），失败返回 ``None``。
-
-    签名与既有调用方保持一致。FLAC / MP3 走标签块直读（不启进程），其余
-    格式或异常才回退 ffmpeg（输出为 PNG）。显示层用 QImage 直接解码，无需
-    在批量探测路径上做昂贵的 JPEG→PNG 转码。
-    """
+    "\u63d0\u53d6\u5185\u5d4c\u5c01\u9762\uff0c\u8fd4\u56de**\u539f\u59cb\u56fe\u7247\u5b57\u8282**\uff08PNG \u6216 JPEG\uff09\uff0c\u5931\u8d25\u8fd4\u56de ``None``\u3002\n\n    \u7b7e\u540d\u4e0e\u65e2\u6709\u8c03\u7528\u65b9\u4fdd\u6301\u4e00\u81f4\u3002FLAC / MP3 \u8d70\u6807\u7b7e\u5757\u76f4\u8bfb\uff08\u4e0d\u542f\u8fdb\u7a0b\uff09\uff0c\u5176\u4f59\n    \u683c\u5f0f\u6216\u5f02\u5e38\u624d\u56de\u9000 ffmpeg\uff08\u8f93\u51fa\u4e3a PNG\uff09\u3002\u663e\u793a\u5c42\u7528 QImage \u76f4\u63a5\u89e3\u7801\uff0c\u65e0\u9700\n    \u5728\u6279\u91cf\u63a2\u6d4b\u8def\u5f84\u4e0a\u505a\u6602\u8d35\u7684 JPEG\u2192PNG \u8f6c\u7801\u3002\n"
     if not audio_path or not os.path.isfile(audio_path):
         return None
     raw, recognized = read_embedded_cover(audio_path)
@@ -226,18 +207,18 @@ def extract_cover_bytes(ffmpeg_path: str, audio_path: str) -> bytes | None:
 
 
 class CoverCache:
-    """线程安全的封面字节 LRU 缓存（键 = (路径, mtime)）。"""
+    "\u7ebf\u7a0b\u5b89\u5168\u7684\u5c01\u9762\u5b57\u8282 LRU \u7f13\u5b58\uff08\u952e = (\u8def\u5f84, mtime)\uff09\u3002"
 
     # 未命中哨兵的类级别名（与模块级 CACHE_MISS 同一对象），供调用方引用
     MISS = CACHE_MISS
 
     def __init__(self, maxsize: int = _DEFAULT_MAXSIZE):
         self._maxsize = maxsize
-        self._data: "OrderedDict[tuple, bytes | None]" = OrderedDict()
+        self._data: OrderedDict[tuple, bytes | None] = OrderedDict()
         self._lock = threading.Lock()
 
     def get(self, path: str, mtime: float):
-        """命中返回字节或 None（确认无封面）；未命中返回 ``CACHE_MISS``。"""
+        "\u547d\u4e2d\u8fd4\u56de\u5b57\u8282\u6216 None\uff08\u786e\u8ba4\u65e0\u5c01\u9762\uff09\uff1b\u672a\u547d\u4e2d\u8fd4\u56de ``CACHE_MISS``\u3002"
         key = (path, mtime)
         with self._lock:
             if key not in self._data:

@@ -1,24 +1,10 @@
-# coding: utf-8
-"""已解密文件页面 —— 卡片网格展示输出目录中的音乐文件。
+"\u5df2\u89e3\u5bc6\u6587\u4ef6\u9875\u9762 \u2014\u2014 \u5361\u7247\u7f51\u683c\u5c55\u793a\u8f93\u51fa\u76ee\u5f55\u4e2d\u7684\u97f3\u4e50\u6587\u4ef6\u3002\n\n\u6309\u6765\u6e90\u6253\u6807\u7b7e\uff1a\u7531\u672c\u5de5\u5177\u4ece\u52a0\u5bc6\u8f93\u5165\u89e3\u5bc6\u4ea7\u751f \u2192 \u300c\u5df2\u89e3\u5bc6\u300d\uff08\u7eff\uff09\uff1b\u8f93\u51fa\u76ee\u5f55\u539f\u672c\u5c31\u6709\u3001\n\u4e0d\u5bf9\u5e94\u4efb\u4f55\u52a0\u5bc6\u8f93\u5165 \u2192 \u300c\u5df2\u6dfb\u52a0\u300d\uff08\u9ec4\uff09\u3002\u53ea\u626b\u63cf\u5e38\u89c1\u97f3\u4e50\u6587\u4ef6\u7c7b\u578b\u3002\n\u652f\u6301\uff1a\u9876\u90e8\u5206\u7c7b\u4e0b\u62c9\u6846\uff08\u5168\u90e8/\u5df2\u89e3\u5bc6/\u5df2\u6dfb\u52a0/\u6b4c\u624b\u540d/\u4e13\u8f91\u540d\uff09\u4e0e\u641c\u7d22\u680f\u8fc7\u6ee4\u3001\n\u53f3\u952e\u5361\u7247\u67e5\u770b\u4fe1\u606f / \u64ad\u653e\u97f3\u4e50 / \u6253\u5f00\u8def\u5f84 / \u5220\u9664\u6587\u4ef6\uff08\u5220\u9664\u5e26\u786e\u8ba4\uff09\u3001\n\u5237\u65b0 / \u6253\u5f00\u76ee\u5f55\u3002\u300c\u6253\u5f00\u8def\u5f84\u300d\u5728\u6587\u4ef6\u7ba1\u7406\u5668\u4e2d\u6253\u5f00\u6587\u4ef6\u6240\u5728\u76ee\u5f55\u5e76**\u81ea\u52a8\n\u9009\u4e2d\u8be5\u6587\u4ef6**\uff08Windows ``explorer /select``\uff09\uff0c\u4fbf\u4e8e\u7acb\u5373\u770b\u5230\u843d\u76d8\u4f4d\u7f6e\u3002\n\u300c\u4fdd\u5b58\u5c01\u9762\u300d\u5165\u53e3\u5728**\u67e5\u770b\u4fe1\u606f\u5bf9\u8bdd\u6846\u5e95\u90e8\u53f3\u4fa7**\uff082026-11-23 \u8d77\u53f3\u952e\u83dc\u5355\u4e0d\u518d\n\u63d0\u4f9b\uff09\uff1a\u4e00\u952e\u5bfc\u51fa\u5230**\u97f3\u4e50\u6587\u4ef6\u540c\u76ee\u5f55**\uff0c\u4e0d\u5f39\u4fdd\u5b58\u5bf9\u8bdd\u6846\uff1b\u76ee\u6807\u56fa\u5b9a\u4e3a\u540c\u76ee\u5f55\n\u540c\u540d ``.png``\uff0c\u91cd\u590d\u4fdd\u5b58\u76f4\u63a5\u8986\u76d6\u3001\u4e0d\u52a0\u5e8f\u53f7\u3002\u4fdd\u5b58\u6210\u529f\u8d70 ``toast_requested``\n\u7684\u9ed8\u8ba4\u6210\u529f\u63d0\u793a\uff08\u65e0\u300c\u67e5\u770b\u300d\u6309\u94ae\uff09\u3002\u300c\u6b4c\u624b\u540d\u300d\u300c\u4e13\u8f91\u540d\u300d\u4e3a\u5f52\u7c7b\u6392\u5e8f\uff08\u540c\u503c\n\u76f8\u90bb\u3001\u65e0\u4fe1\u606f\u6392\u672b\u5c3e\uff09\uff0c\u6807\u7b7e\u7ecf\u5185\u7f6e ffmpeg \u540e\u53f0\u6279\u91cf\u63a2\u6d4b\u5e76\u7f13\u5b58\u3002\n"
 
-按来源打标签：由本工具从加密输入解密产生 → 「已解密」（绿）；输出目录原本就有、
-不对应任何加密输入 → 「已添加」（黄）。只扫描常见音乐文件类型。
-支持：顶部分类下拉框（全部/已解密/已添加/歌手名/专辑名）与搜索栏过滤、
-右键卡片查看信息 / 播放音乐 / 打开路径 / 删除文件（删除带确认）、
-刷新 / 打开目录。「打开路径」在文件管理器中打开文件所在目录并**自动
-选中该文件**（Windows ``explorer /select``），便于立即看到落盘位置。
-「保存封面」入口在**查看信息对话框底部右侧**（2026-11-23 起右键菜单不再
-提供）：一键导出到**音乐文件同目录**，不弹保存对话框；目标固定为同目录
-同名 ``.png``，重复保存直接覆盖、不加序号。保存成功走 ``toast_requested``
-的默认成功提示（无「查看」按钮）。「歌手名」「专辑名」为归类排序（同值
-相邻、无信息排末尾），标签经内置 ffmpeg 后台批量探测并缓存。
-"""
-
-from collections import deque
 import os
 import queue
+from collections import deque
 
-from PySide6.QtCore import Qt, QRunnable, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication
 from qfluentwidgets import (
@@ -42,7 +28,7 @@ from ..common.cover_loader import (
     extract_cover_bytes,
 )
 from ..common.decrypt_scanner import build_input_basenames, output_source_label
-from ..common.i18n import register_retranslate_hook, translate_ui
+from ..common.i18n import translate_ui
 from ..common.logger import logger
 from ..common.media_info import guess_artist_from_name, probe_audio_info, probe_media
 from ..common.signal_bus import signalBus
@@ -75,35 +61,22 @@ _MEDIA_RESUME_MS = 240
 # 又切走，扫描在隐藏页照常完成，应用路径已有可见性/视口守卫兜底。
 _FIRST_SCAN_DELAY_MS = 320
 # 空状态提示：与任务管理页同一套表情卡片样式，文案按本页动作调整
-_EMPTY_HINT = "暂无已解密文件，点击“刷新列表”，或到配置界面设置输出目录"
+_EMPTY_HINT = "No decrypted files yet. Click Refresh list, or set the output folder in Settings"
 
 
 def _cover_path(music_path: str) -> str:
-    """封面导出目标：音乐文件同目录、同名 ``.png``（纯函数）。
-
-    固定文件名，**不加 ``_2/_3`` 序号**；重复保存由 ``_save_cover`` 以
-    ``"wb"`` 直接覆盖同名文件（用户 2026-11-23 明确圈定）。这里不做
-    ``os.path.exists`` 预检：覆盖写本身就是一次写入尝试，先查再写只会引入
-    TOCTOU 竞态，能否写入交给 ``open()`` 的 OSError 分支统一反馈。
-    """
+    '\u5c01\u9762\u5bfc\u51fa\u76ee\u6807\uff1a\u97f3\u4e50\u6587\u4ef6\u540c\u76ee\u5f55\u3001\u540c\u540d ``.png``\uff08\u7eaf\u51fd\u6570\uff09\u3002\n\n    \u56fa\u5b9a\u6587\u4ef6\u540d\uff0c**\u4e0d\u52a0 ``_2/_3`` \u5e8f\u53f7**\uff1b\u91cd\u590d\u4fdd\u5b58\u7531 ``_save_cover`` \u4ee5\n    ``"wb"`` \u76f4\u63a5\u8986\u76d6\u540c\u540d\u6587\u4ef6\uff08\u7528\u6237 2026-11-23 \u660e\u786e\u5708\u5b9a\uff09\u3002\u8fd9\u91cc\u4e0d\u505a\n    ``os.path.exists`` \u9884\u68c0\uff1a\u8986\u76d6\u5199\u672c\u8eab\u5c31\u662f\u4e00\u6b21\u5199\u5165\u5c1d\u8bd5\uff0c\u5148\u67e5\u518d\u5199\u53ea\u4f1a\u5f15\u5165\n    TOCTOU \u7ade\u6001\uff0c\u80fd\u5426\u5199\u5165\u4ea4\u7ed9 ``open()`` \u7684 OSError \u5206\u652f\u7edf\u4e00\u53cd\u9988\u3002\n'
     return os.path.splitext(music_path)[0] + ".png"
 
 
 def _scan_output(out_dir: str, input_dir: str):
-    """扫描输出目录音乐文件（含 stat 元数据）与输入基名集合（纯函数，可在后台线程执行）。
-
-    返回 ``(items, input_basenames, empty_msg, scan_error)``：items 为
-    ``(path, size, mtime)`` 元组列表，按修改时间倒序——stat 结果随扫描
-    一次取齐，建卡时不再逐卡访问磁盘（scandir 单系统调用取 is_file + stat）。
-    ``scan_error`` 为 True 表示目录读取失败（权限 / 掉线），调用方应保留
-    旧列表，而不是把已有卡片清空后误报「暂无音乐文件」。
-    """
+    "\u626b\u63cf\u8f93\u51fa\u76ee\u5f55\u97f3\u4e50\u6587\u4ef6\uff08\u542b stat \u5143\u6570\u636e\uff09\u4e0e\u8f93\u5165\u57fa\u540d\u96c6\u5408\uff08\u7eaf\u51fd\u6570\uff0c\u53ef\u5728\u540e\u53f0\u7ebf\u7a0b\u6267\u884c\uff09\u3002\n\n    \u8fd4\u56de ``(items, input_basenames, empty_msg, scan_error)``\uff1aitems \u4e3a\n    ``(path, size, mtime)`` \u5143\u7ec4\u5217\u8868\uff0c\u6309\u4fee\u6539\u65f6\u95f4\u5012\u5e8f\u2014\u2014stat \u7ed3\u679c\u968f\u626b\u63cf\n    \u4e00\u6b21\u53d6\u9f50\uff0c\u5efa\u5361\u65f6\u4e0d\u518d\u9010\u5361\u8bbf\u95ee\u78c1\u76d8\uff08scandir \u5355\u7cfb\u7edf\u8c03\u7528\u53d6 is_file + stat\uff09\u3002\n    ``scan_error`` \u4e3a True \u8868\u793a\u76ee\u5f55\u8bfb\u53d6\u5931\u8d25\uff08\u6743\u9650 / \u6389\u7ebf\uff09\uff0c\u8c03\u7528\u65b9\u5e94\u4fdd\u7559\n    \u65e7\u5217\u8868\uff0c\u800c\u4e0d\u662f\u628a\u5df2\u6709\u5361\u7247\u6e05\u7a7a\u540e\u8bef\u62a5\u300c\u6682\u65e0\u97f3\u4e50\u6587\u4ef6\u300d\u3002\n"
     input_basenames = build_input_basenames(input_dir)
     items = []
     if not out_dir:
-        return items, input_basenames, _EMPTY_HINT, False
+        return items, input_basenames, translate_ui(_EMPTY_HINT), False
     if not os.path.isdir(out_dir):
-        return items, input_basenames, "输出目录不存在", False
+        return items, input_basenames, translate_ui("Output folder does not exist"), False
     try:
         with os.scandir(out_dir) as it:
             for entry in it:
@@ -114,24 +87,24 @@ def _scan_output(out_dir: str, input_dir: str):
                 except OSError:
                     continue
     except OSError:
-        return ([], input_basenames,
-                "无法读取输出目录，请检查路径或权限（列表保持上次结果）", True)
+        return (
+            [],
+            input_basenames,
+            translate_ui(
+                "Cannot read the output folder. Check the path or permissions (previous list kept)."
+            ),
+            True,
+        )
     items.sort(key=lambda t: t[2], reverse=True)
-    return items, input_basenames, _EMPTY_HINT, False
+    return items, input_basenames, translate_ui(_EMPTY_HINT), False
 
 
 class _ScanRunnable(QRunnable):
-    """后台扫描任务：结果写入线程安全队列，再发无参通知让主线程取件。
+    "\u540e\u53f0\u626b\u63cf\u4efb\u52a1\uff1a\u7ed3\u679c\u5199\u5165\u7ebf\u7a0b\u5b89\u5168\u961f\u5217\uff0c\u518d\u53d1\u65e0\u53c2\u901a\u77e5\u8ba9\u4e3b\u7ebf\u7a0b\u53d6\u4ef6\u3002\n\n    \u539f\u5b9e\u73b0\u7531 QRunnable \u76f4\u63a5\u6301\u6709 ``Signal(object)`` \u5e76\u8de8\u7ebf\u7a0b emit \u4e00\u4e2a\n    payload \u5143\u7ec4\uff0c\u6253\u5305\u8fd0\u884c\u65f6\u8be5 SignalInstance \u4f1a\u9000\u5316\u4e3a\u300c0 \u53c2\u7b7e\u540d\u300d\u5e76\u629b\n    ``TypeError: only accepts 0 argument(s), 1 given!``\uff0c\u9875\u9762\u6c38\u4e45\u505c\u5728\u65e7\u5217\u8868\u3002\n    \u6539\u4e3a\u6570\u636e\u8d70 ``queue.SimpleQueue``\uff08\u7eaf Python\u3001\u7ebf\u7a0b\u5b89\u5168\uff09\uff0c\u4fe1\u53f7\u53ea\u8868\u8fbe\n    \u300c\u6709\u7ed3\u679c\u5230\u8fbe\u300d\u2014\u2014\u4e0d\u518d\u4f9d\u8d56 Qt \u5bf9 Python \u5bf9\u8c61\u53c2\u6570\u7684\u8de8\u7ebf\u7a0b\u5c01\u9001\u3002\n"
 
-    原实现由 QRunnable 直接持有 ``Signal(object)`` 并跨线程 emit 一个
-    payload 元组，打包运行时该 SignalInstance 会退化为「0 参签名」并抛
-    ``TypeError: only accepts 0 argument(s), 1 given!``，页面永久停在旧列表。
-    改为数据走 ``queue.SimpleQueue``（纯 Python、线程安全），信号只表达
-    「有结果到达」——不再依赖 Qt 对 Python 对象参数的跨线程封送。
-    """
-
-    def __init__(self, out_dir: str, input_dir: str, gen: int,
-                 results: "queue.SimpleQueue", notify):
+    def __init__(
+        self, out_dir: str, input_dir: str, gen: int, results: "queue.SimpleQueue", notify
+    ):
         super().__init__()
         self._out_dir = out_dir
         self._input_dir = input_dir
@@ -146,30 +119,29 @@ class _ScanRunnable(QRunnable):
             )
         except Exception as exc:  # noqa: BLE001
             # 扫描本身异常也要回包，否则页面会永久停在旧状态 / 「检测中」
-            logger.warning(f"输出目录扫描失败: {exc}")
+            logger.warning(translate_ui("Output folder scan failed: %1").replace("%1", str(exc)))
             items, input_basenames, empty_msg, scan_error = (
-                [], set(), "扫描输出目录时出错", True
+                [],
+                set(),
+                translate_ui("Error scanning the output folder"),
+                True,
             )
         # 先入队再通知：主线程收到通知时结果一定已可见
-        self._results.put(
-            (self._gen, items, input_basenames, empty_msg, scan_error)
-        )
+        self._results.put((self._gen, items, input_basenames, empty_msg, scan_error))
         try:
             self._notify.emit()
         except Exception as exc:  # noqa: BLE001
             # 退出竞态（Signal source deleted）或运行时信号异常都不得让
             # QRunnable::run() 抛出，否则 PySide 会打印整段 override traceback
-            logger.debug(f"输出目录扫描通知失败: 代次 {self._gen}, {exc}")
+            logger.debug(
+                translate_ui("Output directory scan notification failed: generation %1, %2")
+                .replace("%1", str(self._gen))
+                .replace("%2", str(exc))
+            )
 
 
 class _MediaRunnable(QRunnable):
-    """后台一次探测单文件封面 + 完整标签：结果入队，无参信号通知主线程。
-
-    封面与元数据原本各起一个 ffmpeg 进程（同一文件读两遍）；``probe_media``
-    用一次调用同时拿 stdout 封面 PNG + stderr 元数据，进程数减半。数据仍走
-    ``queue.SimpleQueue``，信号只表达到达——避开跨线程 emit Python 对象的坑。
-    无内嵌歌手标签时回退按文件名「歌名 - 歌手」解析（网络下载常见格式）。
-    """
+    "\u540e\u53f0\u4e00\u6b21\u63a2\u6d4b\u5355\u6587\u4ef6\u5c01\u9762 + \u5b8c\u6574\u6807\u7b7e\uff1a\u7ed3\u679c\u5165\u961f\uff0c\u65e0\u53c2\u4fe1\u53f7\u901a\u77e5\u4e3b\u7ebf\u7a0b\u3002\n\n    \u5c01\u9762\u4e0e\u5143\u6570\u636e\u539f\u672c\u5404\u8d77\u4e00\u4e2a ffmpeg \u8fdb\u7a0b\uff08\u540c\u4e00\u6587\u4ef6\u8bfb\u4e24\u904d\uff09\uff1b``probe_media``\n    \u7528\u4e00\u6b21\u8c03\u7528\u540c\u65f6\u62ff stdout \u5c01\u9762 PNG + stderr \u5143\u6570\u636e\uff0c\u8fdb\u7a0b\u6570\u51cf\u534a\u3002\u6570\u636e\u4ecd\u8d70\n    ``queue.SimpleQueue``\uff0c\u4fe1\u53f7\u53ea\u8868\u8fbe\u5230\u8fbe\u2014\u2014\u907f\u5f00\u8de8\u7ebf\u7a0b emit Python \u5bf9\u8c61\u7684\u5751\u3002\n    \u65e0\u5185\u5d4c\u6b4c\u624b\u6807\u7b7e\u65f6\u56de\u9000\u6309\u6587\u4ef6\u540d\u300c\u6b4c\u540d - \u6b4c\u624b\u300d\u89e3\u6790\uff08\u7f51\u7edc\u4e0b\u8f7d\u5e38\u89c1\u683c\u5f0f\uff09\u3002\n"
 
     def __init__(self, item, results: "queue.SimpleQueue", notify):
         super().__init__()
@@ -189,20 +161,22 @@ class _MediaRunnable(QRunnable):
                 artist = guess_artist_from_name(self._item[0])
             tags = {"artist": artist, "album": album}
         except Exception as exc:  # noqa: BLE001
-            logger.debug(f"媒体探测异常: {self._item[0]} ({exc})")
+            logger.debug(
+                translate_ui("Media probe exception: %1 (%2)")
+                .replace("%1", str(self._item[0]))
+                .replace("%2", str(exc))
+            )
         self._results.put((self._item, cover, tags, info))
         try:
             self._notify.emit()
         except Exception as exc:  # noqa: BLE001
-            logger.debug(f"媒体就绪通知失败: {exc}")
+            logger.debug(
+                translate_ui("Media-ready notification failed: %1").replace("%1", str(exc))
+            )
 
 
 class DecryptedInterface(GridCardContainer):
-    """已解密文件管理页面（固定工具栏 + 滚动卡片网格）。
-
-    懒加载页：输出目录可能积累千级文件，全部预建卡片会拖慢首屏与滚动——
-    改为占位格 + 视口内按需物化，真实卡片数量始终与可见范围相当。
-    """
+    "\u5df2\u89e3\u5bc6\u6587\u4ef6\u7ba1\u7406\u9875\u9762\uff08\u56fa\u5b9a\u5de5\u5177\u680f + \u6eda\u52a8\u5361\u7247\u7f51\u683c\uff09\u3002\n\n    \u61d2\u52a0\u8f7d\u9875\uff1a\u8f93\u51fa\u76ee\u5f55\u53ef\u80fd\u79ef\u7d2f\u5343\u7ea7\u6587\u4ef6\uff0c\u5168\u90e8\u9884\u5efa\u5361\u7247\u4f1a\u62d6\u6162\u9996\u5c4f\u4e0e\u6eda\u52a8\u2014\u2014\n    \u6539\u4e3a\u5360\u4f4d\u683c + \u89c6\u53e3\u5185\u6309\u9700\u7269\u5316\uff0c\u771f\u5b9e\u5361\u7247\u6570\u91cf\u59cb\u7ec8\u4e0e\u53ef\u89c1\u8303\u56f4\u76f8\u5f53\u3002\n"
 
     # 懒加载开关：仅创建视口内可见卡片
     lazy_fill = True
@@ -217,35 +191,35 @@ class DecryptedInterface(GridCardContainer):
     def __init__(self, parent=None):
         super().__init__("DecryptedInterface", parent)
         self._filter = ""
-        self._empty_msg = _EMPTY_HINT
+        self._empty_msg = translate_ui(_EMPTY_HINT)
         self._input_basenames = set()  # 输入目录加密文件基名集合（建卡时判定来源）
-        self._scan_gen = 0             # 扫描代次号：丢弃过期结果（连点刷新时旧扫描作废）
+        self._scan_gen = 0  # 扫描代次号：丢弃过期结果（连点刷新时旧扫描作废）
         self._scan_results = queue.SimpleQueue()  # 后台扫描结果（线程安全）
-        self._sources = {}             # 条目 → 来源标签缓存（纯字符串计算，懒求解）
-        self._refresh_mode = False     # 本次扫描是否由「刷新」触发（决定呈现契约）
+        self._sources = {}  # 条目 → 来源标签缓存（纯字符串计算，懒求解）
+        self._refresh_mode = False  # 本次扫描是否由「刷新」触发（决定呈现契约）
         # 媒体探测统一状态：一次 ffmpeg 同时产出封面 + 标签，共用结果队列/在途集合
-        self._cover_cache = CoverCache()   # 原始 PNG 字节 LRU（按 (路径,mtime) 失效）
+        self._cover_cache = CoverCache()  # 原始 PNG 字节 LRU（按 (路径,mtime) 失效）
         # 已显示封面的 44×44 圆角缩略图 LRU：命中即直接 setPixmap，跳过解码裁剪。
         # 两级缓存分工：字节缓存挡住重复 ffmpeg，缩略图缓存挡住重复 QImage 解码。
         self._cover_thumbs = CoverThumbCache()
         # 「标签已探测、但封面缓存被淘汰」而需要重新取封面的条目集合：
         # _ensure_media 默认按 _tags 判重，这个集合让封面重载任务不被误判为已完成。
         self._cover_recheck = set()
-        self._tags = {}                    # item → {'artist','album'}（含空串，避免重复探测）
-        self._media_info = {}              # item → 完整 info（供「查看信息」复用，免重复起进程）
+        self._tags = {}  # item → {'artist','album'}（含空串，避免重复探测）
+        self._media_info = {}  # item → 完整 info（供「查看信息」复用，免重复起进程）
         self._media_results = queue.SimpleQueue()
         self._media_pool = QThreadPool(self)  # 专用：密集探测不占满全局线程
         self._media_pool.setMaxThreadCount(_MEDIA_MAX_THREADS)
-        self._media_paused = False    # 切换动画 / 页面隐藏期间暂停提交 ffmpeg
+        self._media_paused = False  # 切换动画 / 页面隐藏期间暂停提交 ffmpeg
         # 探测调度：两条队列 + 三组状态，让「当前屏幕可见」的封面不必等
         # 整份列表按序跑完。一次性 start() 千级文件时，可见项在 FIFO 队列
         # 里永远排在队尾，屏幕上会长时间停留在占位图。
-        self._media_urgent = deque()       # 视口可见项：appendleft → 队首最优先
-        self._media_normal = deque()       # 全量补探测（归类排序需要所有标签）
-        self._media_queued = set()         # 仍在队列中、尚未提交
-        self._media_urgent_set = set()     # 已在 urgent（防止重复提权）
-        self._media_inflight = set()       # 已提交、结果未回填（不可抢占）
-        self._name_lower = {}              # path → basename.lower()（搜索缓存）
+        self._media_urgent = deque()  # 视口可见项：appendleft → 队首最优先
+        self._media_normal = deque()  # 全量补探测（归类排序需要所有标签）
+        self._media_queued = set()  # 仍在队列中、尚未提交
+        self._media_urgent_set = set()  # 已在 urgent（防止重复提权）
+        self._media_inflight = set()  # 已提交、结果未回填（不可抢占）
+        self._name_lower = {}  # path → basename.lower()（搜索缓存）
         # 搜索防抖：连续输入合并成一次重排
         self._searchTimer = QTimer(self)
         self._searchTimer.setSingleShot(True)
@@ -257,22 +231,25 @@ class DecryptedInterface(GridCardContainer):
         self._tag_relayoutTimer.timeout.connect(self._relayout)
 
         # 工具栏：计数 + 文件总大小 + 搜索 + 分类下拉 + 刷新 / 打开目录
-        self.countLabel = CaptionLabel("0 个音乐文件", self)
+        self.countLabel = CaptionLabel(self.tr("0 music files"), self)
         self.sizeLabel = CaptionLabel("", self)
         self.searchEdit = SearchLineEdit(self)
-        self.searchEdit.setPlaceholderText("搜索音乐文件")
+        self.searchEdit.setPlaceholderText(self.tr("Search music files"))
         self.searchEdit.setFixedWidth(240)
         # 分类下拉框：全部 / 已解密 / 已添加 / 歌手名 / 专辑名（后两项为归类排序）
         self.filterCombo = ComboBox(self)
         # 显示文案会被翻译，筛选逻辑一律用 userData 里的中文键，避免英文化后失效
         for text, key in (
-            ("全部", "全部"), ("已解密", "已解密"), ("已添加", "已添加"),
-            ("歌手名", "歌手名"), ("专辑名", "专辑名"),
+            (self.tr("All"), "all"),
+            (self.tr("Decrypted"), "decrypted"),
+            (self.tr("Added"), "added"),
+            (self.tr("Artist name"), "artist"),
+            (self.tr("Album name"), "album"),
         ):
             self.filterCombo.addItem(text, userData=key)
         self.filterCombo.setFixedWidth(112)
-        self.btnRefresh = TransparentPushButton(FluentIcon.SYNC, "刷新列表", self)
-        self.btnOpenDir = TransparentPushButton(FluentIcon.FOLDER, "打开目录", self)
+        self.btnRefresh = TransparentPushButton(FluentIcon.SYNC, self.tr("Refresh list"), self)
+        self.btnOpenDir = TransparentPushButton(FluentIcon.FOLDER, self.tr("Open folder"), self)
 
         self.toolbarLayout.addWidget(self.countLabel)
         self.toolbarLayout.addWidget(self.sizeLabel)
@@ -285,14 +262,20 @@ class DecryptedInterface(GridCardContainer):
         # 工具栏按钮提示：Fluent ToolTip（与任务页一致，进入 300ms 显示）
         self._buttonTips = []
         for btn, tip in (
-            (self.btnRefresh, "<b>刷新列表</b><br/>重新扫描输出目录并更新文件列表"),
-            (self.btnOpenDir, "<b>打开目录</b><br/>在文件管理器中打开输出目录"),
+            (
+                self.btnRefresh,
+                self.tr(
+                    "<b>Refresh list</b><br/>Rescan the output folder and update the file list"
+                ),
+            ),
+            (
+                self.btnOpenDir,
+                self.tr("<b>Open folder</b><br/>Open the output folder in File Explorer"),
+            ),
         ):
             btn.setToolTip(tip)
             btn.setToolTipDuration(-1)  # 鼠标移开才隐藏
-            tip_filter = ToolTipFilter(
-                btn, showDelay=300, position=ToolTipPosition.TOP
-            )
+            tip_filter = ToolTipFilter(btn, showDelay=300, position=ToolTipPosition.TOP)
             btn.installEventFilter(tip_filter)
             self._buttonTips.append(tip_filter)
 
@@ -309,8 +292,6 @@ class DecryptedInterface(GridCardContainer):
         # 输出目录变更 / 一批解密结束 → 后台扫描刷新已解密列表
         signalBus.paths_changed.connect(self.refresh)
         signalBus.conversion_finished.connect(lambda *_: self.refresh())
-        # 计数与大小是动态拼接文案，语言切换后需按当前语言重建
-        register_retranslate_hook(self._retranslate_dynamic_texts)
 
         # 不在构造时建卡：本页不在首页，首次切进来再分批渐进填充——
         # 启动阶段省掉这数百张卡的构建；期间 paths_changed 触发的 refresh 会
@@ -341,7 +322,7 @@ class DecryptedInterface(GridCardContainer):
         super().hideEvent(e)
 
     def _pause_media_during_transition(self):
-        """切入本页时暂缓媒体探测，等切换动画收尾再提交 ffmpeg。"""
+        "\u5207\u5165\u672c\u9875\u65f6\u6682\u7f13\u5a92\u4f53\u63a2\u6d4b\uff0c\u7b49\u5207\u6362\u52a8\u753b\u6536\u5c3e\u518d\u63d0\u4ea4 ffmpeg\u3002"
         self._media_paused = True
         QTimer.singleShot(_MEDIA_RESUME_MS, self._resume_media)
 
@@ -353,32 +334,26 @@ class DecryptedInterface(GridCardContainer):
 
     # ------------------------------------------------------------ 基类钩子
     def _make_card(self, item) -> TaskCard:
-        """构建单张文件卡片（预取元数据 + 来源徽章，不回退访问磁盘）。
-
-        封面仅在物化（进入视口）时按需取：命中缓存直接设图，未命中则提交
-        后台 ffmpeg 读取；卡片先显示主题色占位图，读取完成再回填。
-        """
+        "\u6784\u5efa\u5355\u5f20\u6587\u4ef6\u5361\u7247\uff08\u9884\u53d6\u5143\u6570\u636e + \u6765\u6e90\u5fbd\u7ae0\uff0c\u4e0d\u56de\u9000\u8bbf\u95ee\u78c1\u76d8\uff09\u3002\n\n        \u5c01\u9762\u4ec5\u5728\u7269\u5316\uff08\u8fdb\u5165\u89c6\u53e3\uff09\u65f6\u6309\u9700\u53d6\uff1a\u547d\u4e2d\u7f13\u5b58\u76f4\u63a5\u8bbe\u56fe\uff0c\u672a\u547d\u4e2d\u5219\u63d0\u4ea4\n        \u540e\u53f0 ffmpeg \u8bfb\u53d6\uff1b\u5361\u7247\u5148\u663e\u793a\u4e3b\u9898\u8272\u5360\u4f4d\u56fe\uff0c\u8bfb\u53d6\u5b8c\u6210\u518d\u56de\u586b\u3002\n"
         path, size, mtime = item
         label = self._item_source(item)
         card = TaskCard(
             path,
             self,
             meta=(size, mtime),
-            badge=(label, "success" if label == "已解密" else "warning"),
+            badge=(self._source_display(label), "success" if label == "decrypted" else "warning"),
             cover=True,
         )
         card._source = label
         # 右键菜单：查看信息 / 播放音乐 / 打开路径 / 删除（保存封面已移到信息对话框内）
         card.setContextMenuPolicy(Qt.CustomContextMenu)
-        card.customContextMenuRequested.connect(
-            lambda pos, c=card: self._show_card_menu(c, pos)
-        )
+        card.customContextMenuRequested.connect(lambda pos, c=card: self._show_card_menu(c, pos))
         self._apply_cover(item, card)
         return card
 
     # ------------------------------------------------------------ 卡片复用（滚动流畅性）
     def _park_card(self, card):
-        """回收：隐藏入池、不销毁（省去滚动时 Fluent 控件反复重建）。"""
+        "\u56de\u6536\uff1a\u9690\u85cf\u5165\u6c60\u3001\u4e0d\u9500\u6bc1\uff08\u7701\u53bb\u6eda\u52a8\u65f6 Fluent \u63a7\u4ef6\u53cd\u590d\u91cd\u5efa\uff09\u3002"
         card.hide()
         if len(self._card_pool) < self.card_pool_max:
             self._card_pool.append(card)
@@ -386,12 +361,7 @@ class DecryptedInterface(GridCardContainer):
             card.deleteLater()
 
     def _reuse_card(self, item):
-        """从池取一张卡片重新绑定条目；命中即省掉约 3.5ms 的控件构建。
-
-        实测滚完千级列表原本触发 956 次 ``_make_card``（累计约 3.3s），
-        复用后只有首次进入视口的条目需要真正建卡。右键菜单连接绑定在
-        卡片对象上（``c=card`` 默认参数），复用时无需重连也不会重复连。
-        """
+        "\u4ece\u6c60\u53d6\u4e00\u5f20\u5361\u7247\u91cd\u65b0\u7ed1\u5b9a\u6761\u76ee\uff1b\u547d\u4e2d\u5373\u7701\u6389\u7ea6 3.5ms \u7684\u63a7\u4ef6\u6784\u5efa\u3002\n\n        \u5b9e\u6d4b\u6eda\u5b8c\u5343\u7ea7\u5217\u8868\u539f\u672c\u89e6\u53d1 956 \u6b21 ``_make_card``\uff08\u7d2f\u8ba1\u7ea6 3.3s\uff09\uff0c\n        \u590d\u7528\u540e\u53ea\u6709\u9996\u6b21\u8fdb\u5165\u89c6\u53e3\u7684\u6761\u76ee\u9700\u8981\u771f\u6b63\u5efa\u5361\u3002\u53f3\u952e\u83dc\u5355\u8fde\u63a5\u7ed1\u5b9a\u5728\n        \u5361\u7247\u5bf9\u8c61\u4e0a\uff08``c=card`` \u9ed8\u8ba4\u53c2\u6570\uff09\uff0c\u590d\u7528\u65f6\u65e0\u9700\u91cd\u8fde\u4e5f\u4e0d\u4f1a\u91cd\u590d\u8fde\u3002\n"
         if not self._card_pool:
             return None
         card = self._card_pool.pop()
@@ -400,10 +370,12 @@ class DecryptedInterface(GridCardContainer):
         card.file_path = path
         card._lazy_item = item
         card._source = label
-        card.nameLabel.set_hovered(False)   # 清掉上一文件的悬停滚动状态
+        card.nameLabel.set_hovered(False)  # 清掉上一文件的悬停滚动状态
         card.nameLabel.setText(os.path.basename(path))
         card.update_meta(size, mtime)
-        card.set_badge(label, "success" if label == "已解密" else "warning")
+        card.set_badge(
+            self._source_display(label), "success" if label == "decrypted" else "warning"
+        )
         # 不再无条件清占位图：缩略图缓存命中时 _apply_cover 会直接贴真实封面，
         # 中间那次占位图重绘纯属浪费（40 张约 18ms）。确实未命中时由
         # _apply_cover 清掉上一文件残留的封面，语义不变。
@@ -412,20 +384,15 @@ class DecryptedInterface(GridCardContainer):
 
     # ------------------------------------------------------------ 媒体探测（封面 + 标签一次完成）
     def _apply_cover(self, item, card: TaskCard):
-        """三级缓存：缩略图 → 字节 → ffmpeg，已显示过的封面零解码「秒加载」。
-
-        1) 44×44 缩略图命中：直接 setPixmap，实测 40 张仅 0.17ms；
-        2) 原始字节命中：解码裁剪一次（真实封面约 16ms），结果写回缩略图缓存；
-        3) 两级都未命中：清掉复用卡片上的旧封面，登记 ffmpeg 探测（约 254ms）。
-        """
+        "\u4e09\u7ea7\u7f13\u5b58\uff1a\u7f29\u7565\u56fe \u2192 \u5b57\u8282 \u2192 ffmpeg\uff0c\u5df2\u663e\u793a\u8fc7\u7684\u5c01\u9762\u96f6\u89e3\u7801\u300c\u79d2\u52a0\u8f7d\u300d\u3002\n\n        1) 44\u00d744 \u7f29\u7565\u56fe\u547d\u4e2d\uff1a\u76f4\u63a5 setPixmap\uff0c\u5b9e\u6d4b 40 \u5f20\u4ec5 0.17ms\uff1b\n        2) \u539f\u59cb\u5b57\u8282\u547d\u4e2d\uff1a\u89e3\u7801\u88c1\u526a\u4e00\u6b21\uff08\u771f\u5b9e\u5c01\u9762\u7ea6 16ms\uff09\uff0c\u7ed3\u679c\u5199\u56de\u7f29\u7565\u56fe\u7f13\u5b58\uff1b\n        3) \u4e24\u7ea7\u90fd\u672a\u547d\u4e2d\uff1a\u6e05\u6389\u590d\u7528\u5361\u7247\u4e0a\u7684\u65e7\u5c01\u9762\uff0c\u767b\u8bb0 ffmpeg \u63a2\u6d4b\uff08\u7ea6 254ms\uff09\u3002\n"
         path, _size, mtime = item
         thumb = self._cover_thumbs.get(path, mtime)
         if thumb is not CoverThumbCache.MISS:
-            card.set_cover_pixmap(thumb)   # None 表示确认无封面，走占位图
+            card.set_cover_pixmap(thumb)  # None 表示确认无封面，走占位图
             return
         cached = self._cover_cache.get(path, mtime)
         if cached is not CoverCache.MISS:
-            pixmap = card.set_cover(cached)   # 唯一一次解码，None 也走占位图
+            pixmap = card.set_cover(cached)  # 唯一一次解码，None 也走占位图
             self._cover_thumbs.put(path, mtime, pixmap)
             return
         # 卡片可能刚被复用，左侧位还留着上一首歌的封面 → 清成占位图。
@@ -440,37 +407,20 @@ class DecryptedInterface(GridCardContainer):
 
     # ------------------------------------------------------------ 基类钩子：当前屏幕优先
     def _on_visible_items(self, items):
-        """视口可见条目变化 → 把它们的封面探测插到队列最前。
-
-        ``items`` 是网格自上而下的展示顺序；用 reversed + appendleft 让
-        最上方的卡片排在 urgent 队首，屏幕内仍自上而下出图。已在运行的
-        任务无法抢占也不重复提交，还排在后方的条目则直接提权，不再按
-        整份列表的顺序等待。
-        """
+        "\u89c6\u53e3\u53ef\u89c1\u6761\u76ee\u53d8\u5316 \u2192 \u628a\u5b83\u4eec\u7684\u5c01\u9762\u63a2\u6d4b\u63d2\u5230\u961f\u5217\u6700\u524d\u3002\n\n        ``items`` \u662f\u7f51\u683c\u81ea\u4e0a\u800c\u4e0b\u7684\u5c55\u793a\u987a\u5e8f\uff1b\u7528 reversed + appendleft \u8ba9\n        \u6700\u4e0a\u65b9\u7684\u5361\u7247\u6392\u5728 urgent \u961f\u9996\uff0c\u5c4f\u5e55\u5185\u4ecd\u81ea\u4e0a\u800c\u4e0b\u51fa\u56fe\u3002\u5df2\u5728\u8fd0\u884c\u7684\n        \u4efb\u52a1\u65e0\u6cd5\u62a2\u5360\u4e5f\u4e0d\u91cd\u590d\u63d0\u4ea4\uff0c\u8fd8\u6392\u5728\u540e\u65b9\u7684\u6761\u76ee\u5219\u76f4\u63a5\u63d0\u6743\uff0c\u4e0d\u518d\u6309\n        \u6574\u4efd\u5217\u8868\u7684\u987a\u5e8f\u7b49\u5f85\u3002\n"
         for it in reversed(items):
             self._ensure_media(it, priority=True, pump=False)
         self._pump_media()
 
     def _prioritize_visible_items(self):
-        """把当前视口的可见项提权（供全量补探测前调用，兜底钩子未触发的情形）。"""
+        "\u628a\u5f53\u524d\u89c6\u53e3\u7684\u53ef\u89c1\u9879\u63d0\u6743\uff08\u4f9b\u5168\u91cf\u8865\u63a2\u6d4b\u524d\u8c03\u7528\uff0c\u515c\u5e95\u94a9\u5b50\u672a\u89e6\u53d1\u7684\u60c5\u5f62\uff09\u3002"
         for it in reversed(self.visible_items()):
             self._ensure_media(it, priority=True, pump=False)
 
-    def _ensure_media(self, item, priority: bool = False, pump: bool = True,
-                      for_cover: bool = False):
-        """登记一次媒体探测（封面 + 标签共用一次 ffmpeg）。
-
-        ``priority=True`` 表示「当前屏幕可见」：若该条目还在普通队列里排队，
-        就复制一份插到 urgent 队首（原位置的条目出队时按 ``_media_queued``
-        判重自动作废）；已在 ffmpeg 中运行的无法抢占，最多等一个任务完成
-        （约几十毫秒）即可轮到。``pump=False`` 供批量登记时最后统一喂入。
-
-        ``for_cover=True`` 由 ``_apply_cover`` 在两级封面缓存都 MISS 时发起：
-        旧实现只按 ``_tags`` 判重，字节 LRU 一旦把封面挤掉，标签仍在就永远
-        不再登记探测，卡片永久停在占位图。这里改为把 item 记入
-        ``_cover_recheck``，使 ``_take_media_item`` 不把它当作已完成而丢弃；
-        归类用的全量补探测仍走 ``_tags`` 判重，避免对已有标签的文件重跑 ffmpeg。
-        """
+    def _ensure_media(
+        self, item, priority: bool = False, pump: bool = True, for_cover: bool = False
+    ):
+        "\u767b\u8bb0\u4e00\u6b21\u5a92\u4f53\u63a2\u6d4b\uff08\u5c01\u9762 + \u6807\u7b7e\u5171\u7528\u4e00\u6b21 ffmpeg\uff09\u3002\n\n        ``priority=True`` \u8868\u793a\u300c\u5f53\u524d\u5c4f\u5e55\u53ef\u89c1\u300d\uff1a\u82e5\u8be5\u6761\u76ee\u8fd8\u5728\u666e\u901a\u961f\u5217\u91cc\u6392\u961f\uff0c\n        \u5c31\u590d\u5236\u4e00\u4efd\u63d2\u5230 urgent \u961f\u9996\uff08\u539f\u4f4d\u7f6e\u7684\u6761\u76ee\u51fa\u961f\u65f6\u6309 ``_media_queued``\n        \u5224\u91cd\u81ea\u52a8\u4f5c\u5e9f\uff09\uff1b\u5df2\u5728 ffmpeg \u4e2d\u8fd0\u884c\u7684\u65e0\u6cd5\u62a2\u5360\uff0c\u6700\u591a\u7b49\u4e00\u4e2a\u4efb\u52a1\u5b8c\u6210\n        \uff08\u7ea6\u51e0\u5341\u6beb\u79d2\uff09\u5373\u53ef\u8f6e\u5230\u3002``pump=False`` \u4f9b\u6279\u91cf\u767b\u8bb0\u65f6\u6700\u540e\u7edf\u4e00\u5582\u5165\u3002\n\n        ``for_cover=True`` \u7531 ``_apply_cover`` \u5728\u4e24\u7ea7\u5c01\u9762\u7f13\u5b58\u90fd MISS \u65f6\u53d1\u8d77\uff1a\n        \u65e7\u5b9e\u73b0\u53ea\u6309 ``_tags`` \u5224\u91cd\uff0c\u5b57\u8282 LRU \u4e00\u65e6\u628a\u5c01\u9762\u6324\u6389\uff0c\u6807\u7b7e\u4ecd\u5728\u5c31\u6c38\u8fdc\n        \u4e0d\u518d\u767b\u8bb0\u63a2\u6d4b\uff0c\u5361\u7247\u6c38\u4e45\u505c\u5728\u5360\u4f4d\u56fe\u3002\u8fd9\u91cc\u6539\u4e3a\u628a item \u8bb0\u5165\n        ``_cover_recheck``\uff0c\u4f7f ``_take_media_item`` \u4e0d\u628a\u5b83\u5f53\u4f5c\u5df2\u5b8c\u6210\u800c\u4e22\u5f03\uff1b\n        \u5f52\u7c7b\u7528\u7684\u5168\u91cf\u8865\u63a2\u6d4b\u4ecd\u8d70 ``_tags`` \u5224\u91cd\uff0c\u907f\u514d\u5bf9\u5df2\u6709\u6807\u7b7e\u7684\u6587\u4ef6\u91cd\u8dd1 ffmpeg\u3002\n"
         if for_cover:
             self._cover_recheck.add(item)
         elif item in self._tags:
@@ -493,13 +443,7 @@ class DecryptedInterface(GridCardContainer):
             self._pump_media()
 
     def _pump_media(self):
-        """按「可见优先」把队列喂给线程池，始终只保持最多 2 个在途任务。
-
-        不让 QThreadPool 自己排长队：每次登记 / 每次结果回填都补喂一次，
-        滚动、搜索、切分类后新出现的可见项就能立刻插队，而不是等前面
-        几百上千个 ffmpeg 跑完。切换动画 / 页面隐藏期间 ``_media_paused``
-        为真时只攒队列不提交，由 ``_resume_media`` 恢复。
-        """
+        "\u6309\u300c\u53ef\u89c1\u4f18\u5148\u300d\u628a\u961f\u5217\u5582\u7ed9\u7ebf\u7a0b\u6c60\uff0c\u59cb\u7ec8\u53ea\u4fdd\u6301\u6700\u591a 2 \u4e2a\u5728\u9014\u4efb\u52a1\u3002\n\n        \u4e0d\u8ba9 QThreadPool \u81ea\u5df1\u6392\u957f\u961f\uff1a\u6bcf\u6b21\u767b\u8bb0 / \u6bcf\u6b21\u7ed3\u679c\u56de\u586b\u90fd\u8865\u5582\u4e00\u6b21\uff0c\n        \u6eda\u52a8\u3001\u641c\u7d22\u3001\u5207\u5206\u7c7b\u540e\u65b0\u51fa\u73b0\u7684\u53ef\u89c1\u9879\u5c31\u80fd\u7acb\u523b\u63d2\u961f\uff0c\u800c\u4e0d\u662f\u7b49\u524d\u9762\n        \u51e0\u767e\u4e0a\u5343\u4e2a ffmpeg \u8dd1\u5b8c\u3002\u5207\u6362\u52a8\u753b / \u9875\u9762\u9690\u85cf\u671f\u95f4 ``_media_paused``\n        \u4e3a\u771f\u65f6\u53ea\u6512\u961f\u5217\u4e0d\u63d0\u4ea4\uff0c\u7531 ``_resume_media`` \u6062\u590d\u3002\n"
         if self._media_paused:
             return
         while len(self._media_inflight) < _MEDIA_MAX_THREADS:
@@ -508,37 +452,31 @@ class DecryptedInterface(GridCardContainer):
                 return
             self._media_queued.discard(item)
             self._media_inflight.add(item)
-            self._media_pool.start(
-                _MediaRunnable(item, self._media_results, self.mediaDone)
-            )
+            self._media_pool.start(_MediaRunnable(item, self._media_results, self.mediaDone))
 
     def _take_media_item(self):
-        """取下一个待探测条目：先 urgent 后 normal，跳过已提权/回填的失效项。
-
-        「已完成」判据是 ``_tags`` 命中，但 ``_cover_recheck`` 里的条目属于
-        「标签已有、封面缓存被淘汰」，必须放行重新探测，不能当失效项丢掉。
-        """
+        "\u53d6\u4e0b\u4e00\u4e2a\u5f85\u63a2\u6d4b\u6761\u76ee\uff1a\u5148 urgent \u540e normal\uff0c\u8df3\u8fc7\u5df2\u63d0\u6743/\u56de\u586b\u7684\u5931\u6548\u9879\u3002\n\n        \u300c\u5df2\u5b8c\u6210\u300d\u5224\u636e\u662f ``_tags`` \u547d\u4e2d\uff0c\u4f46 ``_cover_recheck`` \u91cc\u7684\u6761\u76ee\u5c5e\u4e8e\n        \u300c\u6807\u7b7e\u5df2\u6709\u3001\u5c01\u9762\u7f13\u5b58\u88ab\u6dd8\u6c70\u300d\uff0c\u5fc5\u987b\u653e\u884c\u91cd\u65b0\u63a2\u6d4b\uff0c\u4e0d\u80fd\u5f53\u5931\u6548\u9879\u4e22\u6389\u3002\n"
         while self._media_urgent:
             cand = self._media_urgent.popleft()
             self._media_urgent_set.discard(cand)
-            if (cand in self._media_queued
-                    and cand not in self._media_inflight
-                    and (cand not in self._tags or cand in self._cover_recheck)):
+            if (
+                cand in self._media_queued
+                and cand not in self._media_inflight
+                and (cand not in self._tags or cand in self._cover_recheck)
+            ):
                 return cand
         while self._media_normal:
             cand = self._media_normal.popleft()
-            if (cand in self._media_queued
-                    and cand not in self._media_inflight
-                    and (cand not in self._tags or cand in self._cover_recheck)):
+            if (
+                cand in self._media_queued
+                and cand not in self._media_inflight
+                and (cand not in self._tags or cand in self._cover_recheck)
+            ):
                 return cand
         return None
 
     def _ensure_all_media(self):
-        """为所有条目补探测（仅「歌手名/专辑名」归类时调用）。
-
-        归类排序需要每首歌的标签，此时才值得付全量 ffmpeg 的成本；已探测
-        的命中缓存直接跳过。全量只按普通优先级排队，不抢当前屏幕的带宽。
-        """
+        "\u4e3a\u6240\u6709\u6761\u76ee\u8865\u63a2\u6d4b\uff08\u4ec5\u300c\u6b4c\u624b\u540d/\u4e13\u8f91\u540d\u300d\u5f52\u7c7b\u65f6\u8c03\u7528\uff09\u3002\n\n        \u5f52\u7c7b\u6392\u5e8f\u9700\u8981\u6bcf\u9996\u6b4c\u7684\u6807\u7b7e\uff0c\u6b64\u65f6\u624d\u503c\u5f97\u4ed8\u5168\u91cf ffmpeg \u7684\u6210\u672c\uff1b\u5df2\u63a2\u6d4b\n        \u7684\u547d\u4e2d\u7f13\u5b58\u76f4\u63a5\u8df3\u8fc7\u3002\u5168\u91cf\u53ea\u6309\u666e\u901a\u4f18\u5148\u7ea7\u6392\u961f\uff0c\u4e0d\u62a2\u5f53\u524d\u5c4f\u5e55\u7684\u5e26\u5bbd\u3002\n"
         for it in self._items:
             self._ensure_media(it, pump=False)
         # 再提权一次可见项：列表刚重建、物化钩子可能尚未触发时兜底，
@@ -547,13 +485,7 @@ class DecryptedInterface(GridCardContainer):
         self._pump_media()
 
     def _ensure_visible_media(self):
-        """列表重建后只登记当前视口条目（懒加载路径的默认策略）。
-
-        旧实现在这里直接全量排队，3000 首按单文件约 254ms / 2 线程要跑数
-        分钟，期间 CPU/IO 一直被占；而标签只有切换归类才用得到，封面由
-        _on_visible_items / _apply_cover 在滚到时按需补齐。视口条目用当前
-        _view 过滤，避免旧布局残留的条目（已删除文件）被重新登记。
-        """
+        "\u5217\u8868\u91cd\u5efa\u540e\u53ea\u767b\u8bb0\u5f53\u524d\u89c6\u53e3\u6761\u76ee\uff08\u61d2\u52a0\u8f7d\u8def\u5f84\u7684\u9ed8\u8ba4\u7b56\u7565\uff09\u3002\n\n        \u65e7\u5b9e\u73b0\u5728\u8fd9\u91cc\u76f4\u63a5\u5168\u91cf\u6392\u961f\uff0c3000 \u9996\u6309\u5355\u6587\u4ef6\u7ea6 254ms / 2 \u7ebf\u7a0b\u8981\u8dd1\u6570\n        \u5206\u949f\uff0c\u671f\u95f4 CPU/IO \u4e00\u76f4\u88ab\u5360\uff1b\u800c\u6807\u7b7e\u53ea\u6709\u5207\u6362\u5f52\u7c7b\u624d\u7528\u5f97\u5230\uff0c\u5c01\u9762\u7531\n        _on_visible_items / _apply_cover \u5728\u6eda\u5230\u65f6\u6309\u9700\u8865\u9f50\u3002\u89c6\u53e3\u6761\u76ee\u7528\u5f53\u524d\n        _view \u8fc7\u6ee4\uff0c\u907f\u514d\u65e7\u5e03\u5c40\u6b8b\u7559\u7684\u6761\u76ee\uff08\u5df2\u5220\u9664\u6587\u4ef6\uff09\u88ab\u91cd\u65b0\u767b\u8bb0\u3002\n"
         valid = set(getattr(self, "_view", ()) or ())
         for it in reversed(self.visible_items()):
             if it in valid:
@@ -561,7 +493,7 @@ class DecryptedInterface(GridCardContainer):
         self._pump_media()
 
     def _prune_media_queue(self):
-        """列表重建后丢弃已不在新列表里的排队项（在途任务跑完自然作废）。"""
+        "\u5217\u8868\u91cd\u5efa\u540e\u4e22\u5f03\u5df2\u4e0d\u5728\u65b0\u5217\u8868\u91cc\u7684\u6392\u961f\u9879\uff08\u5728\u9014\u4efb\u52a1\u8dd1\u5b8c\u81ea\u7136\u4f5c\u5e9f\uff09\u3002"
         valid = set(self._items)
         self._media_urgent = deque(it for it in self._media_urgent if it in valid)
         self._media_normal = deque(it for it in self._media_normal if it in valid)
@@ -570,7 +502,7 @@ class DecryptedInterface(GridCardContainer):
         self._cover_recheck.intersection_update(valid)
 
     def _on_media_done(self):
-        """取空结果队列：一次回填封面 LRU + 标签缓存 + 存活卡片；归类时防抖重排。"""
+        "\u53d6\u7a7a\u7ed3\u679c\u961f\u5217\uff1a\u4e00\u6b21\u56de\u586b\u5c01\u9762 LRU + \u6807\u7b7e\u7f13\u5b58 + \u5b58\u6d3b\u5361\u7247\uff1b\u5f52\u7c7b\u65f6\u9632\u6296\u91cd\u6392\u3002"
         got = False
         while True:
             try:
@@ -593,39 +525,47 @@ class DecryptedInterface(GridCardContainer):
         if got:
             # 有线程空出：立即按当前优先级补喂，可见项始终先出图
             self._pump_media()
-            if self._filter_key() in ("歌手名", "专辑名"):
+            if self._filter_key() in ("artist", "album"):
                 self._tag_relayoutTimer.start()
 
     def _is_card_stale(self, card: TaskCard, item) -> bool:
-        """卡片是否已脱离当前展示条目（重建/移除后 item 不再匹配）。"""
+        "\u5361\u7247\u662f\u5426\u5df2\u8131\u79bb\u5f53\u524d\u5c55\u793a\u6761\u76ee\uff08\u91cd\u5efa/\u79fb\u9664\u540e item \u4e0d\u518d\u5339\u914d\uff09\u3002"
         return getattr(card, "_lazy_item", None) != item
 
     def _on_theme_changed_for_cover(self, *_):
-        """主题 / 强调色切换：重绘所有仍显示占位图的封面位。"""
+        "\u4e3b\u9898 / \u5f3a\u8c03\u8272\u5207\u6362\uff1a\u91cd\u7ed8\u6240\u6709\u4ecd\u663e\u793a\u5360\u4f4d\u56fe\u7684\u5c01\u9762\u4f4d\u3002"
         for card in self._card_cache.values():
             card.refresh_cover_placeholder()
 
     def _item_source(self, item) -> str:
-        """条目来源标签（已解密 / 已添加），纯字符串计算 + 缓存。"""
+        "\u6761\u76ee\u6765\u6e90\u6807\u7b7e\uff08\u5df2\u89e3\u5bc6 / \u5df2\u6dfb\u52a0\uff09\uff0c\u7eaf\u5b57\u7b26\u4e32\u8ba1\u7b97 + \u7f13\u5b58\u3002"
         src = self._sources.get(item)
         if src is None:
             src = output_source_label(item[0], self._input_basenames)
             self._sources[item] = src
         return src
 
+    def _source_display(self, label: str) -> str:
+        "\u6765\u6e90\u6807\u7b7e\u7684\u663e\u793a\u6587\u6848\uff1b\u5185\u90e8\u6bd4\u8f83 / \u7b5b\u9009\u4ecd\u7528\u4e2d\u6587\u539f\u503c\u3002"
+        if label == "decrypted":
+            return self.tr("Decrypted")
+        if label == "added":
+            return self.tr("Added")
+        return label
+
     # ------------------------------------------------------------ 歌手/专辑归类
     def _tag_of(self, item, field: str) -> str:
-        """取条目的歌手 / 专辑值（未探测到返回空串，归类时排末尾）。"""
+        "\u53d6\u6761\u76ee\u7684\u6b4c\u624b / \u4e13\u8f91\u503c\uff08\u672a\u63a2\u6d4b\u5230\u8fd4\u56de\u7a7a\u4e32\uff0c\u5f52\u7c7b\u65f6\u6392\u672b\u5c3e\uff09\u3002"
         tags = self._tags.get(item)
         return (tags.get(field) or "") if tags else ""
 
     def _filter_key(self) -> str:
-        """筛选键（中文内部值），不受显示文案翻译影响。"""
-        return self.filterCombo.currentData() or "全部"
+        "\u7b5b\u9009\u952e\uff08\u4e2d\u6587\u5185\u90e8\u503c\uff09\uff0c\u4e0d\u53d7\u663e\u793a\u6587\u6848\u7ffb\u8bd1\u5f71\u54cd\u3002"
+        return self.filterCombo.currentData() or "all"
 
     def _on_filter_changed(self, *_):
-        """切换分类：歌手名 / 专辑名需先确保标签探测，再按标签归类重排。"""
-        if self._filter_key() in ("歌手名", "专辑名"):
+        "\u5207\u6362\u5206\u7c7b\uff1a\u6b4c\u624b\u540d / \u4e13\u8f91\u540d\u9700\u5148\u786e\u4fdd\u6807\u7b7e\u63a2\u6d4b\uff0c\u518d\u6309\u6807\u7b7e\u5f52\u7c7b\u91cd\u6392\u3002"
+        if self._filter_key() in ("artist", "album"):
             # 顺序关键：先重排 → 物化触发可见项提权并立即开跑，再补齐全量
             # 标签。反序会让千级全量任务先占满 2 个线程，当前屏幕的封面
             # 被压到队尾，屏幕上迟迟还是占位图。
@@ -635,23 +575,15 @@ class DecryptedInterface(GridCardContainer):
             self._relayout()
 
     def _lazy_filter(self) -> list:
-        """按分类下拉 + 搜索词过滤/排列条目（未建卡也算数）。
-
-        - 全部：仅按搜索词过滤，保持 mtime 倒序；
-        - 已解密 / 已添加：按来源过滤；
-        - 歌手名 / 专辑名：按标签归类排序——同值相邻、无标签排末尾，
-          组内保持原 mtime 倒序（Python 稳定排序 + 原始列表有序保证）。
-        """
+        "\u6309\u5206\u7c7b\u4e0b\u62c9 + \u641c\u7d22\u8bcd\u8fc7\u6ee4/\u6392\u5217\u6761\u76ee\uff08\u672a\u5efa\u5361\u4e5f\u7b97\u6570\uff09\u3002\n\n        - \u5168\u90e8\uff1a\u4ec5\u6309\u641c\u7d22\u8bcd\u8fc7\u6ee4\uff0c\u4fdd\u6301 mtime \u5012\u5e8f\uff1b\n        - \u5df2\u89e3\u5bc6 / \u5df2\u6dfb\u52a0\uff1a\u6309\u6765\u6e90\u8fc7\u6ee4\uff1b\n        - \u6b4c\u624b\u540d / \u4e13\u8f91\u540d\uff1a\u6309\u6807\u7b7e\u5f52\u7c7b\u6392\u5e8f\u2014\u2014\u540c\u503c\u76f8\u90bb\u3001\u65e0\u6807\u7b7e\u6392\u672b\u5c3e\uff0c\n          \u7ec4\u5185\u4fdd\u6301\u539f mtime \u5012\u5e8f\uff08Python \u7a33\u5b9a\u6392\u5e8f + \u539f\u59cb\u5217\u8868\u6709\u5e8f\u4fdd\u8bc1\uff09\u3002\n"
         q = self._filter.strip().lower()
         cat = self._filter_key()
-        tag_field = (
-            "artist" if cat == "歌手名" else "album" if cat == "专辑名" else None
-        )
-        if not q and cat == "全部":
+        tag_field = "artist" if cat == "artist" else "album" if cat == "album" else None
+        if not q and cat == "all":
             return list(self._items)
         view = []
         for it in self._items:
-            if cat in ("已解密", "已添加") and self._item_source(it) != cat:
+            if cat in ("decrypted", "added") and self._item_source(it) != cat:
                 continue
             if q:
                 # 小写文件名按路径缓存：原实现对每个条目都做 basename+lower，
@@ -669,30 +601,29 @@ class DecryptedInterface(GridCardContainer):
             def group_key(it):
                 value = self._tag_of(it, tag_field)
                 return (0, value.casefold()) if value else (1, "")
+
             view.sort(key=group_key)
         return view
 
-    def _retranslate_dynamic_texts(self):
-        """语言切换后重建计数与文件合计大小（动态拼接无法靠查表还原）。"""
-        self._update_count()
-
     def _update_count(self):
-        """计数与空状态（条目级统计：未物化的条目同样计入）。"""
+        "\u8ba1\u6570\u4e0e\u7a7a\u72b6\u6001\uff08\u6761\u76ee\u7ea7\u7edf\u8ba1\uff1a\u672a\u7269\u5316\u7684\u6761\u76ee\u540c\u6837\u8ba1\u5165\uff09\u3002"
         visible = self._view
         total = len(self._items)
         n_visible = len(visible)
-        dec = sum(1 for it in visible if self._item_source(it) == "已解密")
+        dec = sum(1 for it in visible if self._item_source(it) == "decrypted")
         add = n_visible - dec
         parts = []
         if dec:
-            parts.append(f"已解密 {dec}")
+            parts.append(self.tr("Decrypted %1").replace("%1", str(dec)))
         if add:
-            parts.append(f"已添加 {add}")
+            parts.append(self.tr("Added %1").replace("%1", str(add)))
         summary = " · ".join(parts) if parts else "0"
         count_text = (
-            f"{summary} · 匹配 {n_visible}/{total}"
+            summary
+            + " · "
+            + self.tr("Matching %1/%2").replace("%1", str(n_visible)).replace("%2", str(total))
             if self._filter.strip() and total != n_visible
-            else f"{summary} · 共 {total}"
+            else summary + " · " + self.tr("Total %1").replace("%1", str(total))
         )
         # 文本未变就不 setText：QLabel.setText 会 updateGeometry 并投递
         # LayoutRequest，刷新（数据未变）时无需惊动整页布局
@@ -700,9 +631,7 @@ class DecryptedInterface(GridCardContainer):
             self.countLabel.setText(count_text)
         # 右侧紧邻计数显示当前列表文件大小合计；与筛选后的条目保持一致
         size_text = (
-            translate_ui("共计 %1").replace(
-                "%1", format_size(sum(it[1] for it in visible))
-            )
+            self.tr("Total %1").replace("%1", format_size(sum(it[1] for it in visible)))
             if visible
             else ""
         )
@@ -710,7 +639,7 @@ class DecryptedInterface(GridCardContainer):
             self.sizeLabel.setText(size_text)
         if not visible:
             hint = (
-                f"未找到与“{self._filter.strip()}”匹配的文件"
+                self.tr('No files matching "%1" were found').replace("%1", self._filter.strip())
                 if self._filter.strip() and total > 0
                 else self._empty_msg
             )
@@ -720,23 +649,26 @@ class DecryptedInterface(GridCardContainer):
 
     # ------------------------------------------------------------ 文件操作
     def refresh(self):
-        """后台扫描输出目录，完成后按「回顶部 + 自上而下」呈现（主线程零阻塞）。"""
+        "\u540e\u53f0\u626b\u63cf\u8f93\u51fa\u76ee\u5f55\uff0c\u5b8c\u6210\u540e\u6309\u300c\u56de\u9876\u90e8 + \u81ea\u4e0a\u800c\u4e0b\u300d\u5448\u73b0\uff08\u4e3b\u7ebf\u7a0b\u96f6\u963b\u585e\uff09\u3002"
         self._refresh_mode = True
         self._start_scan()
 
     def _start_scan(self):
-        """启动后台扫描（代次号 +1，旧扫描的过期结果将被丢弃）。"""
+        "\u542f\u52a8\u540e\u53f0\u626b\u63cf\uff08\u4ee3\u6b21\u53f7 +1\uff0c\u65e7\u626b\u63cf\u7684\u8fc7\u671f\u7ed3\u679c\u5c06\u88ab\u4e22\u5f03\uff09\u3002"
         self._scan_gen += 1
         # cfg 读取在主线程完成，只把纯字符串交给工作线程
         QThreadPool.globalInstance().start(
             _ScanRunnable(
-                cfg.output_dir.value, cfg.input_dir.value,
-                self._scan_gen, self._scan_results, self.scanDone,
+                cfg.output_dir.value,
+                cfg.input_dir.value,
+                self._scan_gen,
+                self._scan_results,
+                self.scanDone,
             )
         )
 
     def _on_scan_done(self):
-        """扫描完成通知：取空队列，只应用当前代次的结果。"""
+        "\u626b\u63cf\u5b8c\u6210\u901a\u77e5\uff1a\u53d6\u7a7a\u961f\u5217\uff0c\u53ea\u5e94\u7528\u5f53\u524d\u4ee3\u6b21\u7684\u7ed3\u679c\u3002"
         payload = None
         while True:
             try:
@@ -767,7 +699,7 @@ class DecryptedInterface(GridCardContainer):
         self._apply_scan_payload(payload)
 
     def _flush_pending_scan(self):
-        """布局稳定后补用被暂存的扫描结果（首次进入兜底）。"""
+        "\u5e03\u5c40\u7a33\u5b9a\u540e\u8865\u7528\u88ab\u6682\u5b58\u7684\u626b\u63cf\u7ed3\u679c\uff08\u9996\u6b21\u8fdb\u5165\u515c\u5e95\uff09\u3002"
         if self._pending_scan_payload is None:
             return
         vp = self.scrollArea.viewport()
@@ -779,11 +711,11 @@ class DecryptedInterface(GridCardContainer):
         self._apply_scan_payload(payload)
 
     def _on_viewport_resized(self):
-        """视口尺寸落定（基类钩子）：补用被暂存的扫描结果。"""
+        "\u89c6\u53e3\u5c3a\u5bf8\u843d\u5b9a\uff08\u57fa\u7c7b\u94a9\u5b50\uff09\uff1a\u8865\u7528\u88ab\u6682\u5b58\u7684\u626b\u63cf\u7ed3\u679c\u3002"
         self._flush_pending_scan()
 
     def _apply_scan_payload(self, payload):
-        (_gen, items, input_basenames, empty_msg, scan_error) = payload
+        _gen, items, input_basenames, empty_msg, scan_error = payload
         vp = self.scrollArea.viewport()
         logger.debug(
             f"[scan_done] gen={_gen} items={len(items)} visible={self.isVisible()} "
@@ -806,19 +738,23 @@ class DecryptedInterface(GridCardContainer):
             # 目录读取失败：保留旧列表，不把已有卡片清空成「暂无文件」，
             # 也不覆盖输入基名集合。列表为空时至少把错误文案显示出来。
             self._empty_msg = empty_msg
-            logger.warning("输出目录扫描失败：保留上次列表")
-            signalBus.log_emitted.emit(f"输出目录扫描失败: {empty_msg}", "warning")
+            logger.warning(translate_ui("Output folder scan failed; previous list kept"))
+            signalBus.log_emitted.emit(
+                self.tr("Output folder scan failed: %1").replace("%1", empty_msg), "warning"
+            )
             if not self._items:
                 self._update_count()
             if refresh:
                 self.replay_from_top()
             signalBus.toast_requested.emit(
-                "刷新失败：无法读取输出目录，列表保持上次结果。", "warning"
+                self.tr("Refresh failed: cannot read the output folder; previous list kept."),
+                "warning",
             )
             return
         # 扫描成功才记录数量；被代次校验丢弃的过期结果不会走到这里
         signalBus.log_emitted.emit(
-            f"已扫描输出目录，发现 {len(items)} 个音乐文件", "info"
+            self.tr("Scanned output folder: %1 music file(s) found").replace("%1", str(len(items))),
+            "info",
         )
         sources_changed = input_basenames != self._input_basenames
         self._empty_msg = empty_msg
@@ -828,10 +764,9 @@ class DecryptedInterface(GridCardContainer):
         # 只比较路径集合：文件数量没变时，元数据（size / mtime）变化或
         # 输入目录变化都不该整页重建——前者只更新卡片上的大小/时间，
         # 后者只更新来源徽章。真有增删才重建（按 mtime 倒序重排）。
-        same_paths = (
-            len(items) == len(self._items)
-            and {it[0] for it in items} == {it[0] for it in self._items}
-        )
+        same_paths = len(items) == len(self._items) and {it[0] for it in items} == {
+            it[0] for it in self._items
+        }
         if same_paths:
             if items != self._items:
                 new_by_path = {it[0]: it for it in items}
@@ -844,11 +779,12 @@ class DecryptedInterface(GridCardContainer):
                     label = self._item_source(it)
                     if getattr(card, "_source", None) != label:
                         card.set_badge(
-                            label, "success" if label == "已解密" else "warning"
+                            self._source_display(label),
+                            "success" if label == "decrypted" else "warning",
                         )
                         card._source = label
                 # 分类筛选依赖来源标签，筛选项可能变化，需重算 _view
-                if self._filter_key() != "全部" or self._filter.strip():
+                if self._filter_key() != "all" or self._filter.strip():
                     self._relayout_lazy()
             self._update_count()
             (self.replay_from_top if refresh else self.replay_fade_in)()
@@ -874,42 +810,32 @@ class DecryptedInterface(GridCardContainer):
     def _open_output_dir(self):
         out = cfg.output_dir.value
         if not out or not os.path.isdir(out):
-            signalBus.toast_requested.emit("输出目录未设置或路径不存在。", "warning")
+            signalBus.toast_requested.emit(
+                self.tr("Output folder is not set or does not exist."), "warning"
+            )
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(out))
 
     # ------------------------------------------------------------ 右键菜单
     def _show_card_menu(self, card, pos):
-        """在卡片上弹右键菜单（查看信息 / 播放音乐 / 打开路径 / 删除文件）。
-
-        2026-11-23 起「保存封面」不再放在这里：统一由「查看信息」对话框
-        底部右侧的按钮触发，入口与封面预览集中在一处。
-        """
+        "\u5728\u5361\u7247\u4e0a\u5f39\u53f3\u952e\u83dc\u5355\uff08\u67e5\u770b\u4fe1\u606f / \u64ad\u653e\u97f3\u4e50 / \u6253\u5f00\u8def\u5f84 / \u5220\u9664\u6587\u4ef6\uff09\u3002\n\n        2026-11-23 \u8d77\u300c\u4fdd\u5b58\u5c01\u9762\u300d\u4e0d\u518d\u653e\u5728\u8fd9\u91cc\uff1a\u7edf\u4e00\u7531\u300c\u67e5\u770b\u4fe1\u606f\u300d\u5bf9\u8bdd\u6846\n        \u5e95\u90e8\u53f3\u4fa7\u7684\u6309\u94ae\u89e6\u53d1\uff0c\u5165\u53e3\u4e0e\u5c01\u9762\u9884\u89c8\u96c6\u4e2d\u5728\u4e00\u5904\u3002\n"
         menu = RoundMenu(parent=self.window())
-        info_act = Action(FluentIcon.INFO, "查看信息")
+        info_act = Action(FluentIcon.INFO, self.tr("View info"))
         info_act.triggered.connect(lambda: self._show_file_info(card))
         menu.addAction(info_act)
-        play_act = Action(FluentIcon.PLAY, "播放音乐")
+        play_act = Action(FluentIcon.PLAY, self.tr("Play music"))
         play_act.triggered.connect(lambda: self._play_file(card))
         menu.addAction(play_act)
-        loc_act = Action(FluentIcon.FOLDER, "打开路径")
+        loc_act = Action(FluentIcon.FOLDER, self.tr("Open location"))
         loc_act.triggered.connect(lambda: self._open_file_location(card))
         menu.addAction(loc_act)
-        del_act = Action(FluentIcon.DELETE, "删除文件")
+        del_act = Action(FluentIcon.DELETE, self.tr("Delete file"))
         del_act.triggered.connect(lambda: self._confirm_delete(card))
         menu.addAction(del_act)
         menu.exec(card.mapToGlobal(pos))
 
     def _show_file_info(self, card):
-        """弹出只读对话框：左侧内嵌封面 + 右侧详细元数据。
-
-        基础信息（大小/修改时间）来自建卡时预取的 stat，来源取卡片缓存；
-        音频参数由内置 ffmpeg 同步探测（用户主动点击、单文件、约几十毫秒）。
-        封面走 ``_load_cover_bytes`` 与「保存封面」共用同一份字节缓存，命中
-        零 ffmpeg；标签与封面**两个缓存都空**时用 ``probe_media`` 一次调用
-        同时取回（否则会串行起两个 ffmpeg 进程），只缺一个则只补那一次。
-        无封面 / 探测失败都不阻断——对话框左侧回退占位图，缺失字段显示「—」。
-        """
+        "\u5f39\u51fa\u53ea\u8bfb\u5bf9\u8bdd\u6846\uff1a\u5de6\u4fa7\u5185\u5d4c\u5c01\u9762 + \u53f3\u4fa7\u8be6\u7ec6\u5143\u6570\u636e\u3002\n\n        \u57fa\u7840\u4fe1\u606f\uff08\u5927\u5c0f/\u4fee\u6539\u65f6\u95f4\uff09\u6765\u81ea\u5efa\u5361\u65f6\u9884\u53d6\u7684 stat\uff0c\u6765\u6e90\u53d6\u5361\u7247\u7f13\u5b58\uff1b\n        \u97f3\u9891\u53c2\u6570\u7531\u5185\u7f6e ffmpeg \u540c\u6b65\u63a2\u6d4b\uff08\u7528\u6237\u4e3b\u52a8\u70b9\u51fb\u3001\u5355\u6587\u4ef6\u3001\u7ea6\u51e0\u5341\u6beb\u79d2\uff09\u3002\n        \u5c01\u9762\u8d70 ``_load_cover_bytes`` \u4e0e\u300c\u4fdd\u5b58\u5c01\u9762\u300d\u5171\u7528\u540c\u4e00\u4efd\u5b57\u8282\u7f13\u5b58\uff0c\u547d\u4e2d\n        \u96f6 ffmpeg\uff1b\u6807\u7b7e\u4e0e\u5c01\u9762**\u4e24\u4e2a\u7f13\u5b58\u90fd\u7a7a**\u65f6\u7528 ``probe_media`` \u4e00\u6b21\u8c03\u7528\n        \u540c\u65f6\u53d6\u56de\uff08\u5426\u5219\u4f1a\u4e32\u884c\u8d77\u4e24\u4e2a ffmpeg \u8fdb\u7a0b\uff09\uff0c\u53ea\u7f3a\u4e00\u4e2a\u5219\u53ea\u8865\u90a3\u4e00\u6b21\u3002\n        \u65e0\u5c01\u9762 / \u63a2\u6d4b\u5931\u8d25\u90fd\u4e0d\u963b\u65ad\u2014\u2014\u5bf9\u8bdd\u6846\u5de6\u4fa7\u56de\u9000\u5360\u4f4d\u56fe\uff0c\u7f3a\u5931\u5b57\u6bb5\u663e\u793a\u300c\u2014\u300d\u3002\n"
         path = card.file_path
         # 优先用已缓存的 stat，避免再访问磁盘；无缓存时回退 os.stat
         item = getattr(card, "_lazy_item", None)
@@ -935,48 +861,49 @@ class DecryptedInterface(GridCardContainer):
                 cover, media = probe_media(cfg.ffmpeg_path.value, path)
             finally:
                 QApplication.restoreOverrideCursor()
-            self._cover_cache.put(path, mtime, cover)   # None 也是有效命中
+            self._cover_cache.put(path, mtime, cover)  # None 也是有效命中
             if item is not None:
                 self._media_info[item] = media
             # 顺带回填缩略图 + 让卡片立即出图（与 _load_cover_bytes 同语义）
-            if (cover and item is not None
-                    and self._card_cache.get(item) is card
-                    and not self._is_card_stale(card, item)):
+            if (
+                cover
+                and item is not None
+                and self._card_cache.get(item) is card
+                and not self._is_card_stale(card, item)
+            ):
                 self._cover_thumbs.put(path, mtime, card.set_cover(cover))
         else:
             if media is None:
                 media = probe_audio_info(cfg.ffmpeg_path.value, path)
             cover = self._load_cover_bytes(path, mtime, card, item)
         dialog = FileInfoDialog(
-            path, size, mtime, source, media, self.window(), cover=cover,
+            path,
+            size,
+            mtime,
+            self._source_display(source),
+            media,
+            self.window(),
+            cover=cover,
             save_cover=lambda: self._save_cover(card),
         )
         dialog.exec()
 
     def _play_file(self, card):
-        """用系统默认播放器打开音乐文件。"""
+        "\u7528\u7cfb\u7edf\u9ed8\u8ba4\u64ad\u653e\u5668\u6253\u5f00\u97f3\u4e50\u6587\u4ef6\u3002"
         QDesktopServices.openUrl(QUrl.fromLocalFile(card.file_path))
 
     def _open_file_location(self, card):
-        """在文件管理器中打开文件所在目录，并自动选中该文件。
-
-        定位能力下沉在 ``common.utils.open_file_location``（Windows 走 Shell
-        API ``SHOpenFolderAndSelectItems``，失败回退 explorer /select）；本层
-        只负责取路径与缺失提示。文件已被外部删除时不打开空窗口，直接 toast。
-        """
+        "\u5728\u6587\u4ef6\u7ba1\u7406\u5668\u4e2d\u6253\u5f00\u6587\u4ef6\u6240\u5728\u76ee\u5f55\uff0c\u5e76\u81ea\u52a8\u9009\u4e2d\u8be5\u6587\u4ef6\u3002\n\n        \u5b9a\u4f4d\u80fd\u529b\u4e0b\u6c89\u5728 ``common.utils.open_file_location``\uff08Windows \u8d70 Shell\n        API ``SHOpenFolderAndSelectItems``\uff0c\u5931\u8d25\u56de\u9000 explorer /select\uff09\uff1b\u672c\u5c42\n        \u53ea\u8d1f\u8d23\u53d6\u8def\u5f84\u4e0e\u7f3a\u5931\u63d0\u793a\u3002\u6587\u4ef6\u5df2\u88ab\u5916\u90e8\u5220\u9664\u65f6\u4e0d\u6253\u5f00\u7a7a\u7a97\u53e3\uff0c\u76f4\u63a5 toast\u3002\n"
         path = card.file_path
         if not open_file_location(path):
             name = os.path.basename(path)
-            signalBus.toast_requested.emit(f"文件不存在或已被移动: {name}", "warning")
+            signalBus.toast_requested.emit(
+                self.tr("The file does not exist or has been moved: %1").replace("%1", name),
+                "warning",
+            )
 
     def _load_cover_bytes(self, path: str, mtime: float, card=None, item=None):
-        """取封面原始图片字节（JPEG/PNG）：命中缓存零探测，MISS 现场提取一次并回填。
-
-        「查看信息」与「保存封面」共用入口，保证两处拿到同一份数据，也避免
-        同一文件重复起 ffmpeg。``None`` 同样是有效缓存值（确认无封面）。
-        传入 ``card`` / ``item`` 时，MISS 提取成功后顺带把 44×44 缩略图写回
-        ``_cover_thumbs`` 并让当前卡片立即出图；卡片已被复用/回收则跳过。
-        """
+        "\u53d6\u5c01\u9762\u539f\u59cb\u56fe\u7247\u5b57\u8282\uff08JPEG/PNG\uff09\uff1a\u547d\u4e2d\u7f13\u5b58\u96f6\u63a2\u6d4b\uff0cMISS \u73b0\u573a\u63d0\u53d6\u4e00\u6b21\u5e76\u56de\u586b\u3002\n\n        \u300c\u67e5\u770b\u4fe1\u606f\u300d\u4e0e\u300c\u4fdd\u5b58\u5c01\u9762\u300d\u5171\u7528\u5165\u53e3\uff0c\u4fdd\u8bc1\u4e24\u5904\u62ff\u5230\u540c\u4e00\u4efd\u6570\u636e\uff0c\u4e5f\u907f\u514d\n        \u540c\u4e00\u6587\u4ef6\u91cd\u590d\u8d77 ffmpeg\u3002``None`` \u540c\u6837\u662f\u6709\u6548\u7f13\u5b58\u503c\uff08\u786e\u8ba4\u65e0\u5c01\u9762\uff09\u3002\n        \u4f20\u5165 ``card`` / ``item`` \u65f6\uff0cMISS \u63d0\u53d6\u6210\u529f\u540e\u987a\u5e26\u628a 44\u00d744 \u7f29\u7565\u56fe\u5199\u56de\n        ``_cover_thumbs`` \u5e76\u8ba9\u5f53\u524d\u5361\u7247\u7acb\u5373\u51fa\u56fe\uff1b\u5361\u7247\u5df2\u88ab\u590d\u7528/\u56de\u6536\u5219\u8df3\u8fc7\u3002\n"
         cached = self._cover_cache.get(path, mtime)
         if cached is not CoverCache.MISS:
             return cached
@@ -985,32 +912,19 @@ class DecryptedInterface(GridCardContainer):
             cover = extract_cover_bytes(cfg.ffmpeg_path.value, path)
         finally:
             QApplication.restoreOverrideCursor()
-        self._cover_cache.put(path, mtime, cover)   # None 也缓存：确认无封面
-        if (cover and card is not None and item is not None
-                and self._card_cache.get(item) is card
-                and not self._is_card_stale(card, item)):
+        self._cover_cache.put(path, mtime, cover)  # None 也缓存：确认无封面
+        if (
+            cover
+            and card is not None
+            and item is not None
+            and self._card_cache.get(item) is card
+            and not self._is_card_stale(card, item)
+        ):
             self._cover_thumbs.put(path, mtime, card.set_cover(cover))
         return cover
 
     def _save_cover(self, card):
-        """把音乐文件内嵌的专辑封面一键导出到**音乐文件同目录**。
-
-        不弹保存对话框：目标固定为同目录 ``<歌曲名>.png``，重复保存直接
-        覆盖同名文件、不生成 ``_2/_3`` 副本（用户 2026-11-23 指定）。成功
-        后发 ``signalBus.toast_requested(..., "success")``，由首页弹**默认
-        成功提示**（3s、无动作按钮）；日志仍记完整路径。
-
-        导出的是音频容器里的**原始封面**，不是卡片上 44×44 的圆角缩略图。
-        后台探测现在直接读标签块（毫秒级），缓存里可能是 JPEG 也可能是 PNG；
-        因目标文件名固定 ``.png``，这里在写入前用 ``cover_bytes_to_png``
-        转码一次（约 226ms，用户主动点击才发生）。缓存未命中才由
-        ``_load_cover_bytes`` 现场提取并回填字节 + 缩略图两级缓存。
-
-        返回 ``(ok, payload)``：成功时 payload 是导出图片的完整路径，失败时
-        是可直接展示的原因文案。2026-11-23 起唯一调用方是 ``FileInfoDialog``
-        的「保存封面」按钮——模态遮罩可能盖住首页浮层，因此失败反馈改由
-        对话框内的状态行显示，这里只记日志、不再另发 toast。
-        """
+        '\u628a\u97f3\u4e50\u6587\u4ef6\u5185\u5d4c\u7684\u4e13\u8f91\u5c01\u9762\u4e00\u952e\u5bfc\u51fa\u5230**\u97f3\u4e50\u6587\u4ef6\u540c\u76ee\u5f55**\u3002\n\n        \u4e0d\u5f39\u4fdd\u5b58\u5bf9\u8bdd\u6846\uff1a\u76ee\u6807\u56fa\u5b9a\u4e3a\u540c\u76ee\u5f55 ``<\u6b4c\u66f2\u540d>.png``\uff0c\u91cd\u590d\u4fdd\u5b58\u76f4\u63a5\n        \u8986\u76d6\u540c\u540d\u6587\u4ef6\u3001\u4e0d\u751f\u6210 ``_2/_3`` \u526f\u672c\uff08\u7528\u6237 2026-11-23 \u6307\u5b9a\uff09\u3002\u6210\u529f\n        \u540e\u53d1 ``signalBus.toast_requested(..., "success")``\uff0c\u7531\u9996\u9875\u5f39**\u9ed8\u8ba4\n        \u6210\u529f\u63d0\u793a**\uff083s\u3001\u65e0\u52a8\u4f5c\u6309\u94ae\uff09\uff1b\u65e5\u5fd7\u4ecd\u8bb0\u5b8c\u6574\u8def\u5f84\u3002\n\n        \u5bfc\u51fa\u7684\u662f\u97f3\u9891\u5bb9\u5668\u91cc\u7684**\u539f\u59cb\u5c01\u9762**\uff0c\u4e0d\u662f\u5361\u7247\u4e0a 44\u00d744 \u7684\u5706\u89d2\u7f29\u7565\u56fe\u3002\n        \u540e\u53f0\u63a2\u6d4b\u73b0\u5728\u76f4\u63a5\u8bfb\u6807\u7b7e\u5757\uff08\u6beb\u79d2\u7ea7\uff09\uff0c\u7f13\u5b58\u91cc\u53ef\u80fd\u662f JPEG \u4e5f\u53ef\u80fd\u662f PNG\uff1b\n        \u56e0\u76ee\u6807\u6587\u4ef6\u540d\u56fa\u5b9a ``.png``\uff0c\u8fd9\u91cc\u5728\u5199\u5165\u524d\u7528 ``cover_bytes_to_png``\n        \u8f6c\u7801\u4e00\u6b21\uff08\u7ea6 226ms\uff0c\u7528\u6237\u4e3b\u52a8\u70b9\u51fb\u624d\u53d1\u751f\uff09\u3002\u7f13\u5b58\u672a\u547d\u4e2d\u624d\u7531\n        ``_load_cover_bytes`` \u73b0\u573a\u63d0\u53d6\u5e76\u56de\u586b\u5b57\u8282 + \u7f29\u7565\u56fe\u4e24\u7ea7\u7f13\u5b58\u3002\n\n        \u8fd4\u56de ``(ok, payload)``\uff1a\u6210\u529f\u65f6 payload \u662f\u5bfc\u51fa\u56fe\u7247\u7684\u5b8c\u6574\u8def\u5f84\uff0c\u5931\u8d25\u65f6\n        \u662f\u53ef\u76f4\u63a5\u5c55\u793a\u7684\u539f\u56e0\u6587\u6848\u30022026-11-23 \u8d77\u552f\u4e00\u8c03\u7528\u65b9\u662f ``FileInfoDialog``\n        \u7684\u300c\u4fdd\u5b58\u5c01\u9762\u300d\u6309\u94ae\u2014\u2014\u6a21\u6001\u906e\u7f69\u53ef\u80fd\u76d6\u4f4f\u9996\u9875\u6d6e\u5c42\uff0c\u56e0\u6b64\u5931\u8d25\u53cd\u9988\u6539\u7531\n        \u5bf9\u8bdd\u6846\u5185\u7684\u72b6\u6001\u884c\u663e\u793a\uff0c\u8fd9\u91cc\u53ea\u8bb0\u65e5\u5fd7\u3001\u4e0d\u518d\u53e6\u53d1 toast\u3002\n'
         path = card.file_path
         name = os.path.basename(path)
         item = getattr(card, "_lazy_item", None)
@@ -1024,12 +938,20 @@ class DecryptedInterface(GridCardContainer):
 
         cover = self._load_cover_bytes(path, mtime, card, item)
         if not cover:
-            return (False, f"未能提取「{name}」的内嵌封面（文件可能没有封面）")
+            return (
+                False,
+                self.tr(
+                    'Could not extract the embedded cover from "%1" (the file may have none)'
+                ).replace("%1", name),
+            )
 
         # 目标固定 .png：JPEG 原始图必须转码，不能把 JPEG 字节写成 .png
         png = cover_bytes_to_png(cover)
         if not png:
-            return (False, "封面图片无法转换为 PNG，保存已取消")
+            return (
+                False,
+                self.tr("The cover image could not be converted to PNG; saving cancelled"),
+            )
 
         # 一键落盘：同目录固定同名 .png，"wb" 直接覆盖，不加序号。
         target = _cover_path(path)
@@ -1037,11 +959,21 @@ class DecryptedInterface(GridCardContainer):
             with open(target, "wb") as f:
                 f.write(png)
         except OSError as exc:
-            logger.error(f"保存封面失败: {target} ({exc})")
-            return (False, "保存封面失败，请检查路径权限或文件是否被占用。")
-        signalBus.log_emitted.emit(f"已保存封面: {target}", "success")
+            logger.error(
+                translate_ui("Failed to save cover: %1 (%2)")
+                .replace("%1", str(target))
+                .replace("%2", str(exc))
+            )
+            return (
+                False,
+                self.tr(
+                    "Failed to save the cover. Check permissions or whether the file is in use."
+                ),
+            )
+        signalBus.log_emitted.emit(self.tr("Cover saved: %1").replace("%1", target), "success")
         signalBus.toast_requested.emit(
-            f"已保存到音乐文件同目录: {os.path.basename(target)}", "success"
+            self.tr("Saved next to the music file: %1").replace("%1", os.path.basename(target)),
+            "success",
         )
         return (True, target)
 
@@ -1049,18 +981,26 @@ class DecryptedInterface(GridCardContainer):
         path = card.file_path
         name = os.path.basename(path)
         box = MessageBox(
-            "删除文件", f"确定要删除「{name}」吗？此操作不可恢复。", self.window()
+            self.tr("Delete file"),
+            self.tr('Delete "%1"? This cannot be undone.').replace("%1", name),
+            self.window(),
         )
-        box.yesButton.setText("删除")
-        box.cancelButton.setText("取消")
+        box.yesButton.setText(self.tr("Delete"))
+        box.cancelButton.setText(self.tr("Cancel"))
         if not box.exec():
             return
         try:
             os.remove(path)
         except OSError as exc:
-            logger.error(f"删除文件失败: {path} ({exc})")
-            signalBus.toast_requested.emit(f"删除失败: {name}", "error")
+            logger.error(
+                translate_ui("Failed to delete file: %1 (%2)")
+                .replace("%1", str(path))
+                .replace("%2", str(exc))
+            )
+            signalBus.toast_requested.emit(
+                self.tr("Failed to delete: %1").replace("%1", name), "error"
+            )
             return
         self._remove_card(card)
-        signalBus.log_emitted.emit(f"已删除文件: {name}", "success")
-        signalBus.toast_requested.emit(f"已删除 {name}", "success")
+        signalBus.log_emitted.emit(self.tr("File deleted: %1").replace("%1", name), "success")
+        signalBus.toast_requested.emit(self.tr("Deleted %1").replace("%1", name), "success")

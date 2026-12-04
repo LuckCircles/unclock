@@ -1,9 +1,8 @@
-# coding: utf-8
-"""空状态提示组件 —— 表情卡片 + 提示文字，居中显示。"""
+"\u7a7a\u72b6\u6001\u63d0\u793a\u7ec4\u4ef6 \u2014\u2014 \u8868\u60c5\u5361\u7247 + \u63d0\u793a\u6587\u5b57\uff0c\u5c45\u4e2d\u663e\u793a\u3002"
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget, QVBoxLayout
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from qfluentwidgets import CaptionLabel, FluentIcon, IconWidget
 
 from ..common.resource import image
@@ -13,12 +12,9 @@ _EMOJI_SIZE = 96
 
 
 class EmptyStatusWidget(QWidget):
-    """列表为空时的居中提示：表情卡片在上、说明文字在下。
+    "\u5217\u8868\u4e3a\u7a7a\u65f6\u7684\u5c45\u4e2d\u63d0\u793a\uff1a\u8868\u60c5\u5361\u7247\u5728\u4e0a\u3001\u8bf4\u660e\u6587\u5b57\u5728\u4e0b\u3002\n\n    ``image_name`` \u5bf9\u5e94\u7684\u8d44\u6e90\u4e0d\u5b58\u5728\u65f6\u9000\u56de\u65e7\u6837\u5f0f\uff08\u4fe1\u606f\u56fe\u6807 + \u6587\u5b57\u5355\u884c\u5c45\u4e2d\uff09\u3002\n"
 
-    ``image_name`` 对应的资源不存在时退回旧样式（信息图标 + 文字单行居中）。
-    """
-
-    def __init__(self, hint: str = "暂无文件", parent=None, image_name: str = ""):
+    def __init__(self, hint: str = "No files", parent=None, image_name: str = ""):
         super().__init__(parent)
         self.vLayout = QVBoxLayout(self)
         self.vLayout.setContentsMargins(0, 24, 0, 24)

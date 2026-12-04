@@ -1,13 +1,6 @@
-# coding: utf-8
-"""资源路径常量。
-
-图片资源（含应用图标）经 ``app/resource/resource.qrc`` 编译为
-``app/resource/resource_rc.py``
-后，以 Qt 资源路径 ``:/img/<name>`` 访问（不依赖文件系统）。
-外部可执行文件位于项目根目录 ``tools/``。
-"""
+"\u8d44\u6e90\u8def\u5f84\u5e38\u91cf\u3002\n\n\u56fe\u7247\u8d44\u6e90\uff08\u542b\u5e94\u7528\u56fe\u6807\uff09\u7ecf ``app/resource/resource.qrc`` \u7f16\u8bd1\u4e3a\n``app/resource/resource_rc.py``\n\u540e\uff0c\u4ee5 Qt \u8d44\u6e90\u8def\u5f84 ``:/img/<name>`` \u8bbf\u95ee\uff08\u4e0d\u4f9d\u8d56\u6587\u4ef6\u7cfb\u7edf\uff09\u3002\n\u5916\u90e8\u53ef\u6267\u884c\u6587\u4ef6\u4f4d\u4e8e\u9879\u76ee\u6839\u76ee\u5f55 ``tools/``\u3002\n"
 
 
 def image(name: str) -> str:
-    """返回 qrc 注册的图片资源路径 ``:/img/<name>``。"""
+    "\u8fd4\u56de qrc \u6ce8\u518c\u7684\u56fe\u7247\u8d44\u6e90\u8def\u5f84 ``:/img/<name>``\u3002"
     return f":/img/{name}"

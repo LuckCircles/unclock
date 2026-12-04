@@ -1,14 +1,4 @@
-# coding: utf-8
-"""页面基类 —— 固定头部（stickyLayout）+ 滚动内容（vLayout）双区结构。
-
-不需要置顶内容的页面（首页 / 设置 / 日志）只用 ``vLayout``，布局与旧版一致；
-需要工具栏置顶的页面（任务 / 已解密）把工具栏放进 ``stickyLayout``、列表放进
-``vLayout``——垂直滚动只发生在内容区，置顶工具栏始终可见、不随卡片下拉。
-
-滚动区**视口**尺寸变化（窗口缩放 / 滚动条显隐）经事件过滤器通知子类
-（``_on_viewport_resized``）：页面 resizeEvent 触发时内嵌滚动区尚未被布局
-刷新，视口宽度会滞后一帧，按视口宽度算网格列数的页面必须走此钩子。
-"""
+"\u9875\u9762\u57fa\u7c7b \u2014\u2014 \u56fa\u5b9a\u5934\u90e8\uff08stickyLayout\uff09+ \u6eda\u52a8\u5185\u5bb9\uff08vLayout\uff09\u53cc\u533a\u7ed3\u6784\u3002\n\n\u4e0d\u9700\u8981\u7f6e\u9876\u5185\u5bb9\u7684\u9875\u9762\uff08\u9996\u9875 / \u8bbe\u7f6e / \u65e5\u5fd7\uff09\u53ea\u7528 ``vLayout``\uff0c\u5e03\u5c40\u4e0e\u65e7\u7248\u4e00\u81f4\uff1b\n\u9700\u8981\u5de5\u5177\u680f\u7f6e\u9876\u7684\u9875\u9762\uff08\u4efb\u52a1 / \u5df2\u89e3\u5bc6\uff09\u628a\u5de5\u5177\u680f\u653e\u8fdb ``stickyLayout``\u3001\u5217\u8868\u653e\u8fdb\n``vLayout``\u2014\u2014\u5782\u76f4\u6eda\u52a8\u53ea\u53d1\u751f\u5728\u5185\u5bb9\u533a\uff0c\u7f6e\u9876\u5de5\u5177\u680f\u59cb\u7ec8\u53ef\u89c1\u3001\u4e0d\u968f\u5361\u7247\u4e0b\u62c9\u3002\n\n\u6eda\u52a8\u533a**\u89c6\u53e3**\u5c3a\u5bf8\u53d8\u5316\uff08\u7a97\u53e3\u7f29\u653e / \u6eda\u52a8\u6761\u663e\u9690\uff09\u7ecf\u4e8b\u4ef6\u8fc7\u6ee4\u5668\u901a\u77e5\u5b50\u7c7b\n\uff08``_on_viewport_resized``\uff09\uff1a\u9875\u9762 resizeEvent \u89e6\u53d1\u65f6\u5185\u5d4c\u6eda\u52a8\u533a\u5c1a\u672a\u88ab\u5e03\u5c40\n\u5237\u65b0\uff0c\u89c6\u53e3\u5bbd\u5ea6\u4f1a\u6ede\u540e\u4e00\u5e27\uff0c\u6309\u89c6\u53e3\u5bbd\u5ea6\u7b97\u7f51\u683c\u5217\u6570\u7684\u9875\u9762\u5fc5\u987b\u8d70\u6b64\u94a9\u5b50\u3002\n"
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QVBoxLayout, QWidget
@@ -16,7 +6,7 @@ from qfluentwidgets import ScrollArea
 
 
 class Interface(QWidget):
-    """所有页面的基类：固定头部 + 滚动内容双区骨架。"""
+    "\u6240\u6709\u9875\u9762\u7684\u57fa\u7c7b\uff1a\u56fa\u5b9a\u5934\u90e8 + \u6eda\u52a8\u5185\u5bb9\u53cc\u533a\u9aa8\u67b6\u3002"
 
     def __init__(self, object_name: str, parent=None):
         super().__init__(parent)
@@ -58,4 +48,4 @@ class Interface(QWidget):
         return super().eventFilter(obj, event)
 
     def _on_viewport_resized(self):
-        """视口尺寸变化钩子——需要按宽度重排网格的页面重写此方法。"""
+        "\u89c6\u53e3\u5c3a\u5bf8\u53d8\u5316\u94a9\u5b50\u2014\u2014\u9700\u8981\u6309\u5bbd\u5ea6\u91cd\u6392\u7f51\u683c\u7684\u9875\u9762\u91cd\u5199\u6b64\u65b9\u6cd5\u3002"

@@ -1,15 +1,4 @@
-# coding: utf-8
-"""图标集中定义 —— FluentIcon 别名 + 自定义平台图标。
-
-自定义图标遵循 QFluentWidgets 官方「添加图标」范式
-（https://qfluentwidgets.com/zh/pages/icon/）：继承 ``FluentIconBase`` + ``Enum``，
-重写 ``path()`` 返回 ``:/`` 开头的 qrc 资源路径，即可作为图标参数传给任意
-接受 ``FluentIconBase`` 的官方组件。
-
-与普通 FluentIcon（黑白 SVG、随主题换色）不同：平台 logo 是彩色 PNG，
-``path()`` 忽略 theme 参数、始终返回同一路径，避免主题切换时被错误着色。
-所需图片经 ``app/resource/resource.qrc`` 编译进 ``app/resource/resource_rc.py``。
-"""
+"\u56fe\u6807\u96c6\u4e2d\u5b9a\u4e49 \u2014\u2014 FluentIcon \u522b\u540d + \u81ea\u5b9a\u4e49\u5e73\u53f0\u56fe\u6807\u3002\n\n\u81ea\u5b9a\u4e49\u56fe\u6807\u9075\u5faa QFluentWidgets \u5b98\u65b9\u300c\u6dfb\u52a0\u56fe\u6807\u300d\u8303\u5f0f\n\uff08https://qfluentwidgets.com/zh/pages/icon/\uff09\uff1a\u7ee7\u627f ``FluentIconBase`` + ``Enum``\uff0c\n\u91cd\u5199 ``path()`` \u8fd4\u56de ``:/`` \u5f00\u5934\u7684 qrc \u8d44\u6e90\u8def\u5f84\uff0c\u5373\u53ef\u4f5c\u4e3a\u56fe\u6807\u53c2\u6570\u4f20\u7ed9\u4efb\u610f\n\u63a5\u53d7 ``FluentIconBase`` \u7684\u5b98\u65b9\u7ec4\u4ef6\u3002\n\n\u4e0e\u666e\u901a FluentIcon\uff08\u9ed1\u767d SVG\u3001\u968f\u4e3b\u9898\u6362\u8272\uff09\u4e0d\u540c\uff1a\u5e73\u53f0 logo \u662f\u5f69\u8272 PNG\uff0c\n``path()`` \u5ffd\u7565 theme \u53c2\u6570\u3001\u59cb\u7ec8\u8fd4\u56de\u540c\u4e00\u8def\u5f84\uff0c\u907f\u514d\u4e3b\u9898\u5207\u6362\u65f6\u88ab\u9519\u8bef\u7740\u8272\u3002\n\u6240\u9700\u56fe\u7247\u7ecf ``app/resource/resource.qrc`` \u7f16\u8bd1\u8fdb ``app/resource/resource_rc.py``\u3002\n"
 
 from enum import Enum
 
@@ -20,11 +9,7 @@ __all__ = ["FIcon", "PlatformIcon"]
 
 
 class PlatformIcon(FluentIconBase, Enum):
-    """音乐平台图标（qrc 资源 ``:/img/<name>.png``）。
-
-    可直接传给接受 ``FluentIconBase`` 的组件；也可调用 ``icon()`` / ``qicon()``
-    得到 ``QIcon``。``path()`` 返回 ``:/`` 资源路径，不依赖文件系统。
-    """
+    "\u97f3\u4e50\u5e73\u53f0\u56fe\u6807\uff08qrc \u8d44\u6e90 ``:/img/<name>.png``\uff09\u3002\n\n    \u53ef\u76f4\u63a5\u4f20\u7ed9\u63a5\u53d7 ``FluentIconBase`` \u7684\u7ec4\u4ef6\uff1b\u4e5f\u53ef\u8c03\u7528 ``icon()`` / ``qicon()``\n    \u5f97\u5230 ``QIcon``\u3002``path()`` \u8fd4\u56de ``:/`` \u8d44\u6e90\u8def\u5f84\uff0c\u4e0d\u4f9d\u8d56\u6587\u4ef6\u7cfb\u7edf\u3002\n"
 
     QQ_MUSIC = "QQMusic"
     NETEASE_CLOUD = "WangYiYun_Music"
@@ -34,9 +19,5 @@ class PlatformIcon(FluentIconBase, Enum):
     QISHUI = "QiShui_Music"  # 预留：um v0.2.20 无独立汽水格式
 
     def path(self, theme=Theme.AUTO) -> str:
-        """返回 qrc 资源路径。
-
-        官方 SVG 图标用 ``getIconColor(theme)`` 切黑/白版本；平台 logo 为彩色
-        PNG，与主题无关，故忽略 ``theme``，任何时候都返回同一 ``:/`` 路径。
-        """
+        "\u8fd4\u56de qrc \u8d44\u6e90\u8def\u5f84\u3002\n\n        \u5b98\u65b9 SVG \u56fe\u6807\u7528 ``getIconColor(theme)`` \u5207\u9ed1/\u767d\u7248\u672c\uff1b\u5e73\u53f0 logo \u4e3a\u5f69\u8272\n        PNG\uff0c\u4e0e\u4e3b\u9898\u65e0\u5173\uff0c\u6545\u5ffd\u7565 ``theme``\uff0c\u4efb\u4f55\u65f6\u5019\u90fd\u8fd4\u56de\u540c\u4e00 ``:/`` \u8def\u5f84\u3002\n"
         return f":/img/{self.value}.png"

@@ -1,18 +1,4 @@
-# coding: utf-8
-"""解密服务 —— 封装 um.exe / um-cli-rs 进程调用与批量任务队列。
-
-view 层通过 ``signalBus.request_start`` / ``request_stop`` 驱动本服务，
-本服务经 ``signalBus`` 反向广播解密事件（file_started / file_finished /
-log_emitted / conversion_started / conversion_finished），实现 view 与
-service 解耦。
-
-交互算法借鉴官方 um-conv（仅后端，UI 零改动）：
-- preflight：先解析外部工具，再决定是否启动任务；
-- plan：一次扫描完成 claim / 输出基名 / lane 标记；
-- worker pool：受控并发，QMC 密钥查询串行、同名输出串行；
-- generation：丢弃上一轮在飞进程的迟到回调；
-- cancel：只置位、不 kill 在飞进程，未领取的任务标记 cancelled。
-"""
+"\u89e3\u5bc6\u670d\u52a1 \u2014\u2014 \u5c01\u88c5 um.exe / um-cli-rs \u8fdb\u7a0b\u8c03\u7528\u4e0e\u6279\u91cf\u4efb\u52a1\u961f\u5217\u3002\n\nview \u5c42\u901a\u8fc7 ``signalBus.request_start`` / ``request_stop`` \u9a71\u52a8\u672c\u670d\u52a1\uff0c\n\u672c\u670d\u52a1\u7ecf ``signalBus`` \u53cd\u5411\u5e7f\u64ad\u89e3\u5bc6\u4e8b\u4ef6\uff08file_started / file_finished /\nlog_emitted / conversion_started / conversion_finished\uff09\uff0c\u5b9e\u73b0 view \u4e0e\nservice \u89e3\u8026\u3002\n\n\u4ea4\u4e92\u7b97\u6cd5\u501f\u9274\u5b98\u65b9 um-conv\uff08\u4ec5\u540e\u7aef\uff0cUI \u96f6\u6539\u52a8\uff09\uff1a\n- preflight\uff1a\u5148\u89e3\u6790\u5916\u90e8\u5de5\u5177\uff0c\u518d\u51b3\u5b9a\u662f\u5426\u542f\u52a8\u4efb\u52a1\uff1b\n- plan\uff1a\u4e00\u6b21\u626b\u63cf\u5b8c\u6210 claim / \u8f93\u51fa\u57fa\u540d / lane \u6807\u8bb0\uff1b\n- worker pool\uff1a\u53d7\u63a7\u5e76\u53d1\uff0cQMC \u5bc6\u94a5\u67e5\u8be2\u4e32\u884c\u3001\u540c\u540d\u8f93\u51fa\u4e32\u884c\uff1b\n- generation\uff1a\u4e22\u5f03\u4e0a\u4e00\u8f6e\u5728\u98de\u8fdb\u7a0b\u7684\u8fdf\u5230\u56de\u8c03\uff1b\n- cancel\uff1a\u53ea\u7f6e\u4f4d\u3001\u4e0d kill \u5728\u98de\u8fdb\u7a0b\uff0c\u672a\u9886\u53d6\u7684\u4efb\u52a1\u6807\u8bb0 cancelled\u3002\n"
 
 import ctypes
 import os
@@ -26,7 +12,6 @@ from ..common.config import (
     PROJECT_ROOT,
     cfg,
 )
-from ..common.logger import logger
 from ..common.encoder_probe import (
     AAC_CANDIDATES,
     OGG_CANDIDATES,
@@ -35,6 +20,7 @@ from ..common.encoder_probe import (
     resolve_encoder,
 )
 from ..common.i18n import translate_ui
+from ..common.logger import logger
 from ..common.rust_decrypt import (
     RustEngineError,
     cleanup_temp,
@@ -54,7 +40,7 @@ from ..common.task_planner import (
 from ..common.utils import decode_process_output, simplify_process_line
 
 # 三态选项 → 是否启用
-_TRISTATE = {"否": False, "是": True, "默认": None}
+_TRISTATE = {"no": False, "yes": True, "default": None}
 
 # 单文件处理超时（毫秒）：超过即 kill 进程、标记失败并跳过，防止卡死整个队列
 _FILE_TIMEOUT_MS = 120_000
@@ -71,7 +57,7 @@ _IDLE_PRIORITY_CLASS = 0x00000040
 
 @dataclass
 class _Job:
-    """单个在规划中的解密任务及其运行时状态。"""
+    "\u5355\u4e2a\u5728\u89c4\u5212\u4e2d\u7684\u89e3\u5bc6\u4efb\u52a1\u53ca\u5176\u8fd0\u884c\u65f6\u72b6\u6001\u3002"
 
     task: object  # common.task_planner.DecryptTask
     process: QProcess | None = None
@@ -91,7 +77,7 @@ class _Job:
 
 
 def _set_idle_priority(pid: int) -> None:
-    """Windows 下把刚启动的子进程设为空闲优先级，避免抢占前台交互。"""
+    "Windows \u4e0b\u628a\u521a\u542f\u52a8\u7684\u5b50\u8fdb\u7a0b\u8bbe\u4e3a\u7a7a\u95f2\u4f18\u5148\u7ea7\uff0c\u907f\u514d\u62a2\u5360\u524d\u53f0\u4ea4\u4e92\u3002"
     if os.name != "nt" or not pid:
         return
     try:
@@ -104,11 +90,15 @@ def _set_idle_priority(pid: int) -> None:
         finally:
             kernel32.CloseHandle(handle)
     except (AttributeError, OSError, ValueError) as exc:
-        logger.debug(f"设置子进程空闲优先级失败: {exc}")
+        logger.debug(
+            translate_ui("Failed to set idle priority for child process: %1").replace(
+                "%1", str(exc)
+            )
+        )
 
 
 class UnlockMusicConverter(QObject):
-    """带预检与受控并发的批量解密服务。"""
+    "\u5e26\u9884\u68c0\u4e0e\u53d7\u63a7\u5e76\u53d1\u7684\u6279\u91cf\u89e3\u5bc6\u670d\u52a1\u3002"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -142,28 +132,32 @@ class UnlockMusicConverter(QObject):
     # ------------------------------------------------------------- 公共 API
     @property
     def pending_files(self) -> list[str]:
-        """兼容旧属性：当前排队（尚未启动）的路径列表。"""
+        "\u517c\u5bb9\u65e7\u5c5e\u6027\uff1a\u5f53\u524d\u6392\u961f\uff08\u5c1a\u672a\u542f\u52a8\uff09\u7684\u8def\u5f84\u5217\u8868\u3002"
         return [job.task.path for job in self._pending]
 
     @property
     def current_file(self) -> str | None:
-        """兼容旧属性：第一个在飞文件路径（并发下仅代表其中之一）。"""
+        "\u517c\u5bb9\u65e7\u5c5e\u6027\uff1a\u7b2c\u4e00\u4e2a\u5728\u98de\u6587\u4ef6\u8def\u5f84\uff08\u5e76\u53d1\u4e0b\u4ec5\u4ee3\u8868\u5176\u4e2d\u4e4b\u4e00\uff09\u3002"
         return next(iter(self._active), None)
 
     def start(self, files=None):
-        """启动转换。``files`` 为 None 时保留已有待处理队列。"""
+        "\u542f\u52a8\u8f6c\u6362\u3002``files`` \u4e3a None \u65f6\u4fdd\u7559\u5df2\u6709\u5f85\u5904\u7406\u961f\u5217\u3002"
         if self._running:
-            signalBus.log_emitted.emit("任务已经在运行中。", "warning")
+            signalBus.log_emitted.emit(self.tr("A task is already running."), "warning")
             return
 
         if files is not None:
             self._pending = [_Job(task) for task in build_decrypt_plan(files)]
 
         if not self._pending:
-            signalBus.log_emitted.emit("没有可解密的加密文件。", "warning")
-            signalBus.toast_requested.emit("没有可解密的加密文件。", "warning")
+            signalBus.log_emitted.emit(self.tr("No decryptable encrypted file found."), "warning")
+            signalBus.toast_requested.emit(
+                self.tr("No decryptable encrypted file found."), "warning"
+            )
             signalBus.conversion_finished.emit(-1)
-            logger.warning("解密启动失败: 没有可解密的加密文件")
+            logger.warning(
+                translate_ui("Failed to start decryption: no encrypted files to decrypt")
+            )
             return
 
         # preflight：先解析所选引擎及其辅助工具，失败即时反馈，不让任务跑一半才报错
@@ -172,7 +166,10 @@ class UnlockMusicConverter(QObject):
         if not (rust if self._engine == "um-cli-rs" else um):
             return
         self._um_path, self._ffmpeg_path, self._qmpc_path, self._rust_path = (
-            um, ffmpeg, qmpc, rust
+            um,
+            ffmpeg,
+            qmpc,
+            rust,
         )
         self._apply_encoding_policy()
 
@@ -185,76 +182,84 @@ class UnlockMusicConverter(QObject):
         self._active_lanes.clear()
         self._generation += 1
 
-        wanted = resolve_parallel(
-            bool(cfg.parallel_enabled.value), int(cfg.parallel_count.value)
-        )
+        wanted = resolve_parallel(bool(cfg.parallel_enabled.value), int(cfg.parallel_count.value))
         # 同名输出/QMC 密钥 lane 互斥，实际并发不必超过待办 lane 数
         lanes = {job.task.lane for job in self._pending}
         self._worker_limit = max(1, min(wanted, len(lanes)))
         signalBus.log_emitted.emit(
-            f"解密调度（{self._engine}）：{len(self._pending)} 个任务 / "
-            f"{len(lanes)} 条互斥通道 / {self._worker_limit} 个并发 worker。",
+            self.tr(
+                "Decryption schedule (%1): %1 task(s) / %1 exclusive channel(s) / %1 concurrent worker(s)."
+            )
+            .replace("%1", self._engine, 1)
+            .replace("%1", str(len(self._pending)), 1)
+            .replace("%1", str(len(lanes)), 1)
+            .replace("%1", str(self._worker_limit), 1),
             "info",
         )
         if self._engine == "um-cli-rs":
             signalBus.log_emitted.emit(
-                "um-cli-rs 引擎不使用 um 的六个三态选项，已忽略；"
-                "仅处理 NCM / KGM / KWM / QMC2 官方支持的格式。",
+                self.tr(
+                    "The um-cli-rs engine does not use um's six tri-state options; they were ignored. Only NCM / KGM / KWM / QMC2 formats officially supported are processed."
+                ),
                 "info",
             )
         else:
             self._warn_unsupported_negative_options()
         self._running = True
         signalBus.conversion_started.emit(len(self._pending))
-        logger.info(f"开始解密任务: {len(self._pending)} 个文件")
+        logger.info(
+            translate_ui("Starting decryption of %1 file(s)").replace("%1", str(len(self._pending)))
+        )
         signalBus.log_emitted.emit(
-            f"准备解密 {len(self._pending)} 个文件。", "info"
+            self.tr("Preparing to decrypt %1 file(s).").replace("%1", str(len(self._pending)), 1),
+            "info",
         )
         self._pump()
 
     def _apply_encoding_policy(self):
-        """解析 AAC/OGG 编码器策略并留痕。
-
-        两条解密链路目前只做封装探测与元数据写入、不转码，所以生成的参数
-        暂不参与输出；配置与探测结果先落地，后续接入转码时直接取用。
-        """
+        "\u89e3\u6790 AAC/OGG \u7f16\u7801\u5668\u7b56\u7565\u5e76\u7559\u75d5\u3002\n\n        \u4e24\u6761\u89e3\u5bc6\u94fe\u8def\u76ee\u524d\u53ea\u505a\u5c01\u88c5\u63a2\u6d4b\u4e0e\u5143\u6570\u636e\u5199\u5165\u3001\u4e0d\u8f6c\u7801\uff0c\u6240\u4ee5\u751f\u6210\u7684\u53c2\u6570\n        \u6682\u4e0d\u53c2\u4e0e\u8f93\u51fa\uff1b\u914d\u7f6e\u4e0e\u63a2\u6d4b\u7ed3\u679c\u5148\u843d\u5730\uff0c\u540e\u7eed\u63a5\u5165\u8f6c\u7801\u65f6\u76f4\u63a5\u53d6\u7528\u3002\n"
         available = probe_encoders(self._ffmpeg_path)
         aac = resolve_encoder(str(cfg.aac_encoder.value), AAC_CANDIDATES, available)
         ogg = resolve_encoder(str(cfg.ogg_encoder.value), OGG_CANDIDATES, available)
         self._encoding_args = encoding_args(aac, bool(cfg.fdk_vbr.value), ogg)
-        detail = f"AAC={aac or '不可用'} / OGG={ogg or '不可用'}"
+        unavailable = self.tr("Unavailable")
+        detail = f"AAC={aac or unavailable} / OGG={ogg or unavailable}"
         if aac is None or ogg is None:
             signalBus.log_emitted.emit(
-                f"部分编码器不可用（{detail}），请检查 ffmpeg 路径或设置页选择。",
+                self.tr(
+                    "Some encoders are unavailable (%1); check the ffmpeg path or the selection in Settings."
+                ).replace("%1", detail, 1),
                 "warning",
             )
         signalBus.log_emitted.emit(
-            f"编码策略：{detail}（当前链路仅解密不转码，参数暂存）。", "info"
+            self.tr(
+                "Encoder policy: %1 (the current pipeline only decrypts; parameters are stored for later)."
+            ).replace("%1", detail, 1),
+            "info",
         )
-        logger.info(f"编码策略: {detail}")
+        logger.info(translate_ui("Encoding strategy: %1").replace("%1", str(detail)))
 
     def _preflight(self) -> tuple[str, str, str, str]:
-        """解析所选引擎 + 辅助工具路径；所选引擎缺失即终止，其余仅告警。"""
+        "\u89e3\u6790\u6240\u9009\u5f15\u64ce + \u8f85\u52a9\u5de5\u5177\u8def\u5f84\uff1b\u6240\u9009\u5f15\u64ce\u7f3a\u5931\u5373\u7ec8\u6b62\uff0c\u5176\u4f59\u4ec5\u544a\u8b66\u3002"
         tools_dir = PROJECT_ROOT / "tools"
         primary_name = "um_cli_rs" if self._engine == "um-cli-rs" else "um"
-        primary_cfg = (
-            cfg.um_cli_rs_path.value if self._engine == "um-cli-rs"
-            else cfg.um_path.value
-        )
+        primary_cfg = cfg.um_cli_rs_path.value if self._engine == "um-cli-rs" else cfg.um_path.value
         try:
             primary = resolve_executable(primary_cfg, primary_name, tools_dir)
         except ToolResolveError as exc:
             msg = (
-                f"未找到{self._engine} 可执行文件，请在配置界面设置路径。（{exc}）"
+                self.tr("Cannot find the %1 executable; set its path in Settings. (%1)")
+                .replace("%1", self._engine, 1)
+                .replace("%1", str(exc), 1)
             )
             signalBus.log_emitted.emit(msg, "error")
             # InfoBar 宽度有限：弹窗只给短提示，完整路径仍保留在日志中
-            toast = translate_ui("未找到 %1，请在设置页指定路径").replace(
+            toast = translate_ui("Cannot find %1. Set its path in Settings.").replace(
                 "%1", self._engine
             )
             signalBus.toast_requested.emit(toast, "error")
             signalBus.conversion_finished.emit(-1)
-            logger.error(f"解密启动失败: {exc}")
+            logger.error(translate_ui("Failed to start decryption: %1").replace("%1", str(exc)))
             return "", "", "", ""
 
         optional = {}
@@ -269,18 +274,17 @@ class UnlockMusicConverter(QObject):
             except ToolResolveError as exc:
                 optional[label] = ""
                 signalBus.log_emitted.emit(
-                    f"未找到 {label}，相关能力可能不可用：{exc}", "warning"
+                    self.tr("Cannot find %1; related features may be unavailable: %1")
+                    .replace("%1", label, 1)
+                    .replace("%1", str(exc), 1),
+                    "warning",
                 )
         um = primary if self._engine != "um-cli-rs" else optional["um"]
         rust = primary if self._engine == "um-cli-rs" else optional["um_cli_rs"]
         return um, optional["ffmpeg"], optional["qmpc-mmkv-cli"], rust
 
     def stop(self):
-        """优雅停止：未领取的任务立即取消；在飞任务跑完后统一收尾。
-
-        借鉴官方语义——取消只置位，不打断在飞进程，避免把写了一半的输出
-        留在磁盘上。generation 不变，保证在飞回调仍能正常收尾。
-        """
+        "\u4f18\u96c5\u505c\u6b62\uff1a\u672a\u9886\u53d6\u7684\u4efb\u52a1\u7acb\u5373\u53d6\u6d88\uff1b\u5728\u98de\u4efb\u52a1\u8dd1\u5b8c\u540e\u7edf\u4e00\u6536\u5c3e\u3002\n\n        \u501f\u9274\u5b98\u65b9\u8bed\u4e49\u2014\u2014\u53d6\u6d88\u53ea\u7f6e\u4f4d\uff0c\u4e0d\u6253\u65ad\u5728\u98de\u8fdb\u7a0b\uff0c\u907f\u514d\u628a\u5199\u4e86\u4e00\u534a\u7684\u8f93\u51fa\n        \u7559\u5728\u78c1\u76d8\u4e0a\u3002generation \u4e0d\u53d8\uff0c\u4fdd\u8bc1\u5728\u98de\u56de\u8c03\u4ecd\u80fd\u6b63\u5e38\u6536\u5c3e\u3002\n"
         if not self._running:
             return
         if not self._stop_requested:
@@ -289,33 +293,43 @@ class UnlockMusicConverter(QObject):
                 self._cancelled_count += 1
                 signalBus.file_cancelled.emit(job.task.path)
             self._pending.clear()
-            signalBus.log_emitted.emit("正在停止任务（在飞文件将处理完成后退出）...", "warning")
-            signalBus.toast_requested.emit("已停止解密，未开始的文件已取消。", "warning")
-            logger.warning("用户请求停止解密任务")
+            signalBus.log_emitted.emit(
+                self.tr("Stopping the task (in-flight files will finish before exit)..."), "warning"
+            )
+            signalBus.toast_requested.emit(
+                self.tr("Decryption stopped; files not yet started were cancelled."), "warning"
+            )
+            logger.warning(translate_ui("User requested to stop the decryption task"))
 
         if not self._active:
             self._finish_run()
 
     def _remove_from_queue(self, path: str):
-        """把指定文件从待处理队列剔除（任务页移出列表/删除时调用）。"""
+        "\u628a\u6307\u5b9a\u6587\u4ef6\u4ece\u5f85\u5904\u7406\u961f\u5217\u5254\u9664\uff08\u4efb\u52a1\u9875\u79fb\u51fa\u5217\u8868/\u5220\u9664\u65f6\u8c03\u7528\uff09\u3002"
         for job in self._pending:
             if job.task.path == path:
                 self._pending.remove(job)
-                logger.info(f"已从待处理队列移除: {Path(path).name}")
+                logger.info(
+                    translate_ui("Removed from pending queue: %1").replace(
+                        "%1", str(Path(path).name)
+                    )
+                )
                 return
 
     def _warn_unsupported_negative_options(self):
-        """「否」+ um 默认开启的选项：um 未提供关闭参数，明确提示而非静默等价「默认」。"""
+        "\u300c\u5426\u300d+ um \u9ed8\u8ba4\u5f00\u542f\u7684\u9009\u9879\uff1aum \u672a\u63d0\u4f9b\u5173\u95ed\u53c2\u6570\uff0c\u660e\u786e\u63d0\u793a\u800c\u975e\u9759\u9ed8\u7b49\u4ef7\u300c\u9ed8\u8ba4\u300d\u3002"
         for item, label, _arg, um_default_on in CONVERSION_OPTIONS:
-            if item.value == "否" and um_default_on:
+            if item.value == "no" and um_default_on:
                 signalBus.log_emitted.emit(
-                    f"「{label}」um 默认开启且无关闭参数，选项“否”已按默认执行。",
+                    self.tr(
+                        '"%1" is on by default in um and has no disable argument; choosing "No" follows the default.'
+                    ).replace("%1", translate_ui(label), 1),
                     "warning",
                 )
 
     # --------------------------------------------------------------- 调度器
     def _pump(self):
-        """按 worker 数与 lane 互斥规则领取待办任务。"""
+        "\u6309 worker \u6570\u4e0e lane \u4e92\u65a5\u89c4\u5219\u9886\u53d6\u5f85\u529e\u4efb\u52a1\u3002"
         if not self._running or self._stop_requested:
             if not self._active:
                 self._finish_run()
@@ -336,8 +350,10 @@ class UnlockMusicConverter(QObject):
         path = job.task.path
         name = Path(path).name
         if not os.path.isfile(path):
-            signalBus.log_emitted.emit(f"跳过（文件不存在）: {name}", "warning")
-            logger.info(f"跳过不存在的文件: {path}")
+            signalBus.log_emitted.emit(
+                self.tr("Skipped (file not found): %1").replace("%1", name, 1), "warning"
+            )
+            logger.info(translate_ui("Skipped missing file: %1").replace("%1", str(path)))
             self._finalize_job(job, False, 0, generation, skipped=True)
             return
 
@@ -346,11 +362,11 @@ class UnlockMusicConverter(QObject):
         signalBus.file_started.emit(path)
         if not self._prepare_job(job, generation):
             return
-        signalBus.log_emitted.emit(f"开始处理: {name}", "info")
+        signalBus.log_emitted.emit(self.tr("Processing: %1").replace("%1", name, 1), "info")
         self._launch_process(job, generation)
 
     def _prepare_job(self, job: _Job, generation: int) -> bool:
-        """按所选引擎准备首阶段命令；失败时收尾并返回 False。"""
+        "\u6309\u6240\u9009\u5f15\u64ce\u51c6\u5907\u9996\u9636\u6bb5\u547d\u4ee4\uff1b\u5931\u8d25\u65f6\u6536\u5c3e\u5e76\u8fd4\u56de False\u3002"
         if self._engine != "um-cli-rs":
             job.program = self._um_path
             job.args = self._build_file_args(job.task)
@@ -377,7 +393,7 @@ class UnlockMusicConverter(QObject):
         return True
 
     def _launch_process(self, job: _Job, generation: int):
-        """启动（或续启）一个 QProcess；信号接线对 probe / decrypt 两阶段通用。"""
+        "\u542f\u52a8\uff08\u6216\u7eed\u542f\uff09\u4e00\u4e2a QProcess\uff1b\u4fe1\u53f7\u63a5\u7ebf\u5bf9 probe / decrypt \u4e24\u9636\u6bb5\u901a\u7528\u3002"
         if job.process is not None:
             job.process.deleteLater()  # 上一阶段（-I）的进程，不能在 finished 回调里同步析构
             job.process = None
@@ -390,9 +406,7 @@ class UnlockMusicConverter(QObject):
         job.process = process
         job.timer = QTimer(self)
         job.timer.setSingleShot(True)
-        job.timer.timeout.connect(
-            lambda j=job, g=generation: self._on_timeout(j, g)
-        )
+        job.timer.timeout.connect(lambda j=job, g=generation: self._on_timeout(j, g))
         process.readyReadStandardOutput.connect(
             lambda j=job, g=generation: self._on_output(j, g, process.readAllStandardOutput)
         )
@@ -407,10 +421,16 @@ class UnlockMusicConverter(QObject):
         )
 
         args = job.args
-        logger.debug(f"启动命令: {job.program} {' '.join(args)}")
+        logger.debug(
+            translate_ui("Launch command: %1 %2")
+            .replace("%1", str(job.program))
+            .replace("%2", str(" ".join(args)))
+        )
         process.start(job.program, args)
         if not process.waitForStarted(3000):
-            signalBus.log_emitted.emit(f"启动失败: {Path(job.task.path).name}", "error")
+            signalBus.log_emitted.emit(
+                self.tr("Failed to start: %1").replace("%1", Path(job.task.path).name, 1), "error"
+            )
             self._finalize_job(job, False, -1, generation)
             return
         _set_idle_priority(process.processId())
@@ -418,7 +438,7 @@ class UnlockMusicConverter(QObject):
         job.timer.start(_FILE_TIMEOUT_MS)
 
     def _process_environment(self) -> QProcessEnvironment:
-        """把 ffmpeg 目录前置注入子进程 PATH（um 查找 ffmpeg 只认 PATH）。"""
+        "\u628a ffmpeg \u76ee\u5f55\u524d\u7f6e\u6ce8\u5165\u5b50\u8fdb\u7a0b PATH\uff08um \u67e5\u627e ffmpeg \u53ea\u8ba4 PATH\uff09\u3002"
         env = QProcessEnvironment.systemEnvironment()
         if self._ffmpeg_path:
             ffmpeg_dir = str(Path(self._ffmpeg_path).parent)
@@ -454,7 +474,11 @@ class UnlockMusicConverter(QObject):
             if not line.strip():
                 continue
             if _DEBUG_PROCESS_OUTPUT:
-                logger.debug(f"{self._engine} 输出: {line}")
+                logger.debug(
+                    translate_ui("%1 output: %2")
+                    .replace("%1", str(self._engine))
+                    .replace("%2", str(line))
+                )
             lower = line.lower()
             if "conversion failed" in lower or "run app failed" in lower:
                 job.saw_failure = True
@@ -473,29 +497,43 @@ class UnlockMusicConverter(QObject):
             target, skipped = self._finalize_rust_output(job)
             if target and not skipped:
                 signalBus.log_emitted.emit(
-                    f"{Path(job.task.path).name} 已输出：{target}", "success"
+                    self.tr("%1 written to: %1")
+                    .replace("%1", Path(job.task.path).name, 1)
+                    .replace("%1", target, 1),
+                    "success",
                 )
             self._finalize_job(
-                job, target is not None and not skipped,
-                exit_code, generation, skipped=skipped,
+                job,
+                target is not None and not skipped,
+                exit_code,
+                generation,
+                skipped=skipped,
             )
             return
         self._finalize_job(job, success, exit_code, generation)
 
     def _continue_rust_job(self, job: _Job, generation: int, exit_code: int):
-        """``-I`` 探测完成：解析 JSON、补齐 ekey 参数，续启第二阶段解密。"""
+        "``-I`` \u63a2\u6d4b\u5b8c\u6210\uff1a\u89e3\u6790 JSON\u3001\u8865\u9f50 ekey \u53c2\u6570\uff0c\u7eed\u542f\u7b2c\u4e8c\u9636\u6bb5\u89e3\u5bc6\u3002"
         name = Path(job.task.path).name
         if exit_code != 0 or job.timed_out:
-            self._rust_failure(job, generation, f"探测 {name} 失败（退出码 {exit_code}）")
+            self._rust_failure(
+                job,
+                generation,
+                self.tr("Probe for %1 failed (exit code %1)")
+                .replace("%1", name, 1)
+                .replace("%1", str(exit_code), 1),
+            )
             return
         try:
             subcmd = subcommand_for(job.task.path) or job.subcommand
-            info = parse_probe(
-                subcmd, decode_process_output(b"".join(job.output_chunks))
-            )
+            info = parse_probe(subcmd, decode_process_output(b"".join(job.output_chunks)))
             args = decrypt_args_for(
-                subcmd, job.task.path, job.dest, info,
-                self._qmpc_path, self._rust_path,
+                subcmd,
+                job.task.path,
+                job.dest,
+                info,
+                self._qmpc_path,
+                self._rust_path,
                 str(cfg.temp_dir.value or ""),
             )
         except RustEngineError as exc:
@@ -506,11 +544,15 @@ class UnlockMusicConverter(QObject):
         job.stage = "decrypt"
         job.subcommand = subcmd
         job.output_chunks = []
-        logger.debug(f"um-cli-rs {subcmd} 探测完成，进入解密阶段: {name}")
+        logger.debug(
+            translate_ui("um-cli-rs %1 probe complete, entering decryption stage: %2")
+            .replace("%1", str(subcmd))
+            .replace("%2", str(name))
+        )
         self._launch_process(job, generation)
 
     def _finalize_rust_output(self, job: _Job) -> tuple[str | None, bool]:
-        """把临时产物按真实格式落到目标目录，并清理临时旁路文件。"""
+        "\u628a\u4e34\u65f6\u4ea7\u7269\u6309\u771f\u5b9e\u683c\u5f0f\u843d\u5230\u76ee\u6807\u76ee\u5f55\uff0c\u5e76\u6e05\u7406\u4e34\u65f6\u65c1\u8def\u6587\u4ef6\u3002"
         try:
             return finalize_output(
                 job.dest,
@@ -522,18 +564,32 @@ class UnlockMusicConverter(QObject):
                 job.task.path,
             )
         except (OSError, ValueError) as exc:
-            signalBus.log_emitted.emit(f"写入解密结果失败：{exc}", "error")
-            logger.warning(f"写入解密结果失败: {exc}")
+            signalBus.log_emitted.emit(
+                self.tr("Failed to write the decryption result: %1").replace("%1", str(exc), 1),
+                "error",
+            )
+            logger.warning(
+                translate_ui("Failed to write decryption result: %1").replace("%1", str(exc))
+            )
             return None, False
         finally:
             cleanup_temp(job.tmp_dir)
 
     def _rust_failure(self, job: _Job, generation: int, reason: str):
-        """Rust 引擎错误：写日志、清理临时目录并按失败收尾。"""
+        "Rust \u5f15\u64ce\u9519\u8bef\uff1a\u5199\u65e5\u5fd7\u3001\u6e05\u7406\u4e34\u65f6\u76ee\u5f55\u5e76\u6309\u5931\u8d25\u6536\u5c3e\u3002"
         name = Path(job.task.path).name
-        signalBus.log_emitted.emit(f"{name}：{reason}", "error")
-        signalBus.toast_requested.emit(f"{name} 解密失败：{reason}", "error")
-        logger.warning(f"um-cli-rs 引擎失败: {name} - {reason}")
+        signalBus.log_emitted.emit(
+            self.tr("%1: %1").replace("%1", name, 1).replace("%1", reason, 1), "error"
+        )
+        signalBus.toast_requested.emit(
+            self.tr("%1 decryption failed: %1").replace("%1", name, 1).replace("%1", reason, 1),
+            "error",
+        )
+        logger.warning(
+            translate_ui("um-cli-rs engine failed: %1 - %2")
+            .replace("%1", str(name))
+            .replace("%2", str(reason))
+        )
         cleanup_temp(job.tmp_dir)
         self._finalize_job(job, False, -1, generation)
 
@@ -544,13 +600,18 @@ class UnlockMusicConverter(QObject):
             self._finalize_job(job, False, -1, generation)
         elif error == QProcess.FailedToStart:
             signalBus.log_emitted.emit(
-                f"进程启动失败，请检查 {self._engine} 可执行文件路径与权限。", "error"
+                self.tr(
+                    "Failed to start the process; check the path and permissions of %1."
+                ).replace("%1", self._engine, 1),
+                "error",
             )
         else:
-            signalBus.log_emitted.emit(f"进程错误: {error}", "warning")
+            signalBus.log_emitted.emit(
+                self.tr("Process error: %1").replace("%1", str(error), 1), "warning"
+            )
 
     def _on_timeout(self, job: _Job, generation: int):
-        """单文件超时：kill 该进程并由 finished 回调统一收尾。"""
+        "\u5355\u6587\u4ef6\u8d85\u65f6\uff1akill \u8be5\u8fdb\u7a0b\u5e76\u7531 finished \u56de\u8c03\u7edf\u4e00\u6536\u5c3e\u3002"
         if generation != self._generation or job.handled or job.process is None:
             return
         if job.process.state() != QProcess.Running:
@@ -558,14 +619,22 @@ class UnlockMusicConverter(QObject):
         job.timed_out = True
         name = Path(job.task.path).name
         signalBus.log_emitted.emit(
-            f"处理超时（{_FILE_TIMEOUT_MS // 1000} 秒），终止 {name} 并跳过。", "warning"
+            self.tr("Timed out (%1 s); terminating %1 and skipping.")
+            .replace("%1", str(_FILE_TIMEOUT_MS // 1000), 1)
+            .replace("%1", name, 1),
+            "warning",
         )
-        logger.warning(f"文件处理超时被终止: {name}")
+        logger.warning(
+            translate_ui("File processing timed out and was terminated: %1").replace(
+                "%1", str(name)
+            )
+        )
         job.process.kill()
 
-    def _finalize_job(self, job: _Job, success: bool, exit_code: int,
-                      generation: int, skipped: bool = False):
-        """收尾单个任务：发信号、计数、释放 lane，再推进队列。"""
+    def _finalize_job(
+        self, job: _Job, success: bool, exit_code: int, generation: int, skipped: bool = False
+    ):
+        "\u6536\u5c3e\u5355\u4e2a\u4efb\u52a1\uff1a\u53d1\u4fe1\u53f7\u3001\u8ba1\u6570\u3001\u91ca\u653e lane\uff0c\u518d\u63a8\u8fdb\u961f\u5217\u3002"
         if generation != self._generation or job.handled:
             return
         job.handled = True
@@ -584,45 +653,79 @@ class UnlockMusicConverter(QObject):
             self._skipped_count += 1
         elif success:
             self._ok_count += 1
-            if (self._engine == "um-cli-rs"
-                    and _TRISTATE.get(cfg.remove_source.value) is True):
+            if self._engine == "um-cli-rs" and _TRISTATE.get(cfg.remove_source.value) is True:
                 try:
                     os.remove(job.task.path)
-                    logger.info(f"已按设置删除源文件: {job.task.path}")
+                    logger.info(
+                        translate_ui("Source file deleted per settings: %1").replace(
+                            "%1", str(job.task.path)
+                        )
+                    )
                 except OSError as exc:
                     signalBus.log_emitted.emit(
-                        f"源文件删除失败：{name}（{exc}）", "warning"
+                        self.tr("Failed to delete the source file: %1 (%1)")
+                        .replace("%1", name, 1)
+                        .replace("%1", str(exc), 1),
+                        "warning",
                     )
             signalBus.log_emitted.emit(
-                f"{name} 处理完成，退出码: {exit_code}", "success"
+                self.tr("%1 finished, exit code: %1")
+                .replace("%1", name, 1)
+                .replace("%1", str(exit_code), 1),
+                "success",
             )
-            logger.info(f"文件处理完成: {name} 退出码={exit_code}")
+            logger.info(
+                translate_ui("File processing finished: %1 exit code=%2")
+                .replace("%1", str(name))
+                .replace("%2", str(exit_code))
+            )
         else:
             self._fail_count += 1
             if job.timed_out:
-                reason = (f"{name} 处理超时（{_FILE_TIMEOUT_MS // 1000} 秒），"
-                          "已终止并跳过，继续后续文件。")
+                reason = (
+                    self.tr(
+                        "%1 timed out (%1 s); terminated and skipped, continuing with the next file."
+                    )
+                    .replace("%1", name, 1)
+                    .replace("%1", str(_FILE_TIMEOUT_MS // 1000), 1)
+                )
             else:
-                reason = f"{name} 解密失败（退出码 {exit_code}），已记录并跳过，继续后续文件。"
+                reason = (
+                    self.tr(
+                        "%1 decryption failed (exit code %1); logged and skipped, continuing with the next file."
+                    )
+                    .replace("%1", name, 1)
+                    .replace("%1", str(exit_code), 1)
+                )
             signalBus.log_emitted.emit(reason, "error")
             signalBus.toast_requested.emit(
-                f"{name} {translate_ui('解密失败，已跳过并继续。')}", "error"
+                f"{name} {translate_ui('failed to decrypt; skipped and continuing.')}", "error"
             )
-            logger.warning(f"文件解密失败（跳过）: {name} 退出码={exit_code}")
+            logger.warning(
+                translate_ui("File decryption failed (skipped): %1 exit code=%2")
+                .replace("%1", str(name))
+                .replace("%2", str(exit_code))
+            )
 
         QTimer.singleShot(0, self._pump)
 
     def _finish_run(self):
-        """整批结束：按官方汇总格式写日志与提示，UI 信号保持原样。"""
+        "\u6574\u6279\u7ed3\u675f\uff1a\u6309\u5b98\u65b9\u6c47\u603b\u683c\u5f0f\u5199\u65e5\u5fd7\u4e0e\u63d0\u793a\uff0cUI \u4fe1\u53f7\u4fdd\u6301\u539f\u6837\u3002"
         if not self._running:
             return
         self._running = False
         self._stop_requested = False
         done = self._ok_count + self._skipped_count + self._fail_count
         total = done + self._cancelled_count
-        summary = (f"已处理 {done}/{total} 个文件，成功 {self._ok_count}，"
-                   f"跳过 {self._skipped_count}，错误 {self._fail_count}，"
-                   f"取消 {self._cancelled_count}。")
+        summary = (
+            self.tr("Processed %1/%1 files: %1 succeeded, %1 skipped, %1 failed, %1 cancelled.")
+            .replace("%1", str(done), 1)
+            .replace("%1", str(total), 1)
+            .replace("%1", str(self._ok_count), 1)
+            .replace("%1", str(self._skipped_count), 1)
+            .replace("%1", str(self._fail_count), 1)
+            .replace("%1", str(self._cancelled_count), 1)
+        )
         signalBus.log_emitted.emit(summary, "warning" if self._fail_count else "success")
         logger.info(summary)
         if self._fail_count:
@@ -631,6 +734,9 @@ class UnlockMusicConverter(QObject):
             signalBus.toast_requested.emit(summary, "info")
         else:
             signalBus.toast_requested.emit(
-                f"全部解密完成：成功 {self._ok_count} 个文件。", "success"
+                self.tr("Decryption finished: %1 file(s) succeeded.").replace(
+                    "%1", str(self._ok_count), 1
+                ),
+                "success",
             )
         signalBus.conversion_finished.emit(0)

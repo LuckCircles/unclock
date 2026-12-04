@@ -1,17 +1,4 @@
-# coding: utf-8
-"""音乐文件后缀 → 平台图标（纯后缀映射，不依赖 UI)。
-
-图标以官方 ``FluentIconBase`` 枚举 ``PlatformIcon`` 表示，其 ``path()``
-返回 ``:/img/<name>.png`` qrc 路径供组件使用。
-平台归属依据：``um --supported-ext`` 输出 + um.exe 内置算法包
-（ncm / qmc / kgm / xiami / ximalaya）与官方支持格式清单。
-
-说明：
-- ``vpr`` / ``vpr.flac`` 走 um 的 kgm 解码器（Viper 为酷狗品牌），归酷狗；
-- um v0.2.20 无独立的汽水音乐解码器，QISHUI 图标暂预留、未绑定后缀；
-- ``xm`` 由 xiami / ximalaya 共同支持，按用户约定（XM = 喜马拉雅）归喜马拉雅；
-- 未命中任何平台（明文音频等）返回 None，由 TaskCard 画默认音乐图标。
-"""
+"\u97f3\u4e50\u6587\u4ef6\u540e\u7f00 \u2192 \u5e73\u53f0\u56fe\u6807\uff08\u7eaf\u540e\u7f00\u6620\u5c04\uff0c\u4e0d\u4f9d\u8d56 UI)\u3002\n\n\u56fe\u6807\u4ee5\u5b98\u65b9 ``FluentIconBase`` \u679a\u4e3e ``PlatformIcon`` \u8868\u793a\uff0c\u5176 ``path()``\n\u8fd4\u56de ``:/img/<name>.png`` qrc \u8def\u5f84\u4f9b\u7ec4\u4ef6\u4f7f\u7528\u3002\n\u5e73\u53f0\u5f52\u5c5e\u4f9d\u636e\uff1a``um --supported-ext`` \u8f93\u51fa + um.exe \u5185\u7f6e\u7b97\u6cd5\u5305\n\uff08ncm / qmc / kgm / xiami / ximalaya\uff09\u4e0e\u5b98\u65b9\u652f\u6301\u683c\u5f0f\u6e05\u5355\u3002\n\n\u8bf4\u660e\uff1a\n- ``vpr`` / ``vpr.flac`` \u8d70 um \u7684 kgm \u89e3\u7801\u5668\uff08Viper \u4e3a\u9177\u72d7\u54c1\u724c\uff09\uff0c\u5f52\u9177\u72d7\uff1b\n- um v0.2.20 \u65e0\u72ec\u7acb\u7684\u6c7d\u6c34\u97f3\u4e50\u89e3\u7801\u5668\uff0cQISHUI \u56fe\u6807\u6682\u9884\u7559\u3001\u672a\u7ed1\u5b9a\u540e\u7f00\uff1b\n- ``xm`` \u7531 xiami / ximalaya \u5171\u540c\u652f\u6301\uff0c\u6309\u7528\u6237\u7ea6\u5b9a\uff08XM = \u559c\u9a6c\u62c9\u96c5\uff09\u5f52\u559c\u9a6c\u62c9\u96c5\uff1b\n- \u672a\u547d\u4e2d\u4efb\u4f55\u5e73\u53f0\uff08\u660e\u6587\u97f3\u9891\u7b49\uff09\u8fd4\u56de None\uff0c\u7531 TaskCard \u753b\u9ed8\u8ba4\u97f3\u4e50\u56fe\u6807\u3002\n"
 
 from .icon import PlatformIcon
 
@@ -74,10 +61,8 @@ _SUFFIX_TO_ICON = {
     ".tm2": QQ_MUSIC,
     ".tm3": QQ_MUSIC,
     ".tm6": QQ_MUSIC,
-
     # ---------------- 网易云音乐（ncm 解码器） ----------------
     ".ncm": NETEASE_CLOUD,
-
     # ---------------- 酷狗音乐（kgm 解码器，含 Viper/vpr） ----------------
     ".kgm": KUGOU,
     ".kgma": KUGOU,
@@ -85,10 +70,8 @@ _SUFFIX_TO_ICON = {
     ".kgm.flac": KUGOU,
     ".vpr": KUGOU,
     ".vpr.flac": KUGOU,
-
     # ---------------- 酷我音乐（kwm） ----------------
     ".kwm": KUWO,
-
     # ---------------- 喜马拉雅（ximalaya / xiami 解码器） ----------------
     ".x2m": XIMALAYA,
     ".x3m": XIMALAYA,
@@ -100,11 +83,7 @@ _SORTED_SUFFIXES = sorted(_SUFFIX_TO_ICON, key=len, reverse=True)
 
 
 def platform_icon(path) -> PlatformIcon | None:
-    """返回文件对应的平台图标（``PlatformIcon`` 枚举）；无平台图标返回 None。
-
-    仅做字符串后缀判定，不访问磁盘、不依赖 UI，可在任意层调用。
-    返回值可直接传给接受 ``FluentIconBase`` 的组件，或用 ``.path()`` 取 ``:/`` 路径。
-    """
+    "\u8fd4\u56de\u6587\u4ef6\u5bf9\u5e94\u7684\u5e73\u53f0\u56fe\u6807\uff08``PlatformIcon`` \u679a\u4e3e\uff09\uff1b\u65e0\u5e73\u53f0\u56fe\u6807\u8fd4\u56de None\u3002\n\n    \u4ec5\u505a\u5b57\u7b26\u4e32\u540e\u7f00\u5224\u5b9a\uff0c\u4e0d\u8bbf\u95ee\u78c1\u76d8\u3001\u4e0d\u4f9d\u8d56 UI\uff0c\u53ef\u5728\u4efb\u610f\u5c42\u8c03\u7528\u3002\n    \u8fd4\u56de\u503c\u53ef\u76f4\u63a5\u4f20\u7ed9\u63a5\u53d7 ``FluentIconBase`` \u7684\u7ec4\u4ef6\uff0c\u6216\u7528 ``.path()`` \u53d6 ``:/`` \u8def\u5f84\u3002\n"
     lower = str(path).lower()
     for suffix in _SORTED_SUFFIXES:
         if lower.endswith(suffix):

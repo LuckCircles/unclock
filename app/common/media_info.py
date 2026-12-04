@@ -1,23 +1,11 @@
-# coding: utf-8
-"""音频文件元数据探测（纯逻辑层，不依赖任何 UI）。
-
-调用内置 ffmpeg 的 ``-i`` 探测模式解析文件元数据：时长、整体码率、编码、
-采样率、声道，以及 id3/vorbis 标签中的标题/艺术家/专辑。ffmpeg 探测只读取
-文件头、不解码整轨，单文件通常几十毫秒；任何失败（文件不存在、损坏、超时、
-ffmpeg 缺失）都静默返回空字典，绝不抛异常打断调用方（信息查看是附加能力，
-不应影响列表主流程）。
-
-封面不再由本模块提取：``probe_media`` 只负责汇总，封面交给 ``cover_loader``
-的标签块直读（毫秒级），元数据仍走一次 ffmpeg。Windows 下必须用
-CREATE_NO_WINDOW 抑制控制台黑框；stderr 需按多编码解码（中文标签在 GBK
-系统上可能是 cp936）。
-"""
+"\u97f3\u9891\u6587\u4ef6\u5143\u6570\u636e\u63a2\u6d4b\uff08\u7eaf\u903b\u8f91\u5c42\uff0c\u4e0d\u4f9d\u8d56\u4efb\u4f55 UI\uff09\u3002\n\n\u8c03\u7528\u5185\u7f6e ffmpeg \u7684 ``-i`` \u63a2\u6d4b\u6a21\u5f0f\u89e3\u6790\u6587\u4ef6\u5143\u6570\u636e\uff1a\u65f6\u957f\u3001\u6574\u4f53\u7801\u7387\u3001\u7f16\u7801\u3001\n\u91c7\u6837\u7387\u3001\u58f0\u9053\uff0c\u4ee5\u53ca id3/vorbis \u6807\u7b7e\u4e2d\u7684\u6807\u9898/\u827a\u672f\u5bb6/\u4e13\u8f91\u3002ffmpeg \u63a2\u6d4b\u53ea\u8bfb\u53d6\n\u6587\u4ef6\u5934\u3001\u4e0d\u89e3\u7801\u6574\u8f68\uff0c\u5355\u6587\u4ef6\u901a\u5e38\u51e0\u5341\u6beb\u79d2\uff1b\u4efb\u4f55\u5931\u8d25\uff08\u6587\u4ef6\u4e0d\u5b58\u5728\u3001\u635f\u574f\u3001\u8d85\u65f6\u3001\nffmpeg \u7f3a\u5931\uff09\u90fd\u9759\u9ed8\u8fd4\u56de\u7a7a\u5b57\u5178\uff0c\u7edd\u4e0d\u629b\u5f02\u5e38\u6253\u65ad\u8c03\u7528\u65b9\uff08\u4fe1\u606f\u67e5\u770b\u662f\u9644\u52a0\u80fd\u529b\uff0c\n\u4e0d\u5e94\u5f71\u54cd\u5217\u8868\u4e3b\u6d41\u7a0b\uff09\u3002\n\n\u5c01\u9762\u4e0d\u518d\u7531\u672c\u6a21\u5757\u63d0\u53d6\uff1a``probe_media`` \u53ea\u8d1f\u8d23\u6c47\u603b\uff0c\u5c01\u9762\u4ea4\u7ed9 ``cover_loader``\n\u7684\u6807\u7b7e\u5757\u76f4\u8bfb\uff08\u6beb\u79d2\u7ea7\uff09\uff0c\u5143\u6570\u636e\u4ecd\u8d70\u4e00\u6b21 ffmpeg\u3002Windows \u4e0b\u5fc5\u987b\u7528\nCREATE_NO_WINDOW \u6291\u5236\u63a7\u5236\u53f0\u9ed1\u6846\uff1bstderr \u9700\u6309\u591a\u7f16\u7801\u89e3\u7801\uff08\u4e2d\u6587\u6807\u7b7e\u5728 GBK\n\u7cfb\u7edf\u4e0a\u53ef\u80fd\u662f cp936\uff09\u3002\n"
 
 import os
 import re
 import subprocess
 
 from .cover_loader import extract_cover_bytes
+from .i18n import translate_ui
 from .utils import decode_process_output
 
 # 单文件探测超时（秒）：本地进程通常几十毫秒，超时多为损坏文件或慢速设备
@@ -32,27 +20,19 @@ _RE_DURATION = re.compile(r"Duration:\s*(\d+):(\d+):([\d.]+)")
 _RE_BITRATE = re.compile(r"bitrate:\s*(\d+)\s*kb/s")
 #   Stream #0:0: Audio: mp3 (mp3float), 44100 Hz, mono, fltp, 192 kb/s
 #   Stream #0:0: Audio: flac, 44100 Hz, mono, s32 (24 bit)
-_RE_AUDIO_STREAM = re.compile(
-    r"Stream #\d+:\d+[^\n]*?Audio:\s*([^\n]+)", re.IGNORECASE
-)
+_RE_AUDIO_STREAM = re.compile(r"Stream #\d+:\d+[^\n]*?Audio:\s*([^\n]+)", re.IGNORECASE)
 _RE_SAMPLE_RATE = re.compile(r"(\d+)\s*Hz")
 _RE_STREAM_BITRATE = re.compile(r"(\d+)\s*kb/s")
 # 元数据块中的 key : value（title/artist/album），key 前的空白 + 冒号对齐
 #   title           : 测试标题
-_RE_TAG = re.compile(r"^\s*(title|artist|album)\s*:\s*(.+?)\s*$",
-                     re.IGNORECASE | re.MULTILINE)
+_RE_TAG = re.compile(r"^\s*(title|artist|album)\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 
-# 声道英文 → 中文友好名（ffmpeg 输出 mono / stereo / 5.1 等）
-_CHANNELS = {"mono": "单声道", "stereo": "立体声", "5.1": "5.1 声道",
-             "7.1": "7.1 声道"}
+# 声道英文 → 显示文案（ffmpeg 输出 mono / stereo / 5.1 等）
+_CHANNELS = {"mono": "Mono", "stereo": "Stereo", "5.1": "5.1 channels", "7.1": "7.1 channels"}
 
 
 def _parse_media_text(text: str) -> dict:
-    """从 ffmpeg 探测输出文本解析元数据字典（不含封面）。
-
-    ffmpeg 探测信息写在 stderr；无封面时可能以非 0 退出但文本仍完整，
-    故调用方只凭文本是否有效判断，不看 returncode。
-    """
+    "\u4ece ffmpeg \u63a2\u6d4b\u8f93\u51fa\u6587\u672c\u89e3\u6790\u5143\u6570\u636e\u5b57\u5178\uff08\u4e0d\u542b\u5c01\u9762\uff09\u3002\n\n    ffmpeg \u63a2\u6d4b\u4fe1\u606f\u5199\u5728 stderr\uff1b\u65e0\u5c01\u9762\u65f6\u53ef\u80fd\u4ee5\u975e 0 \u9000\u51fa\u4f46\u6587\u672c\u4ecd\u5b8c\u6574\uff0c\n    \u6545\u8c03\u7528\u65b9\u53ea\u51ed\u6587\u672c\u662f\u5426\u6709\u6548\u5224\u65ad\uff0c\u4e0d\u770b returncode\u3002\n"
     info = {}
     if "Input #" not in text and "Duration:" not in text:
         return info
@@ -62,9 +42,7 @@ def _parse_media_text(text: str) -> dict:
     if m:
         h, minute, sec = int(m.group(1)), int(m.group(2)), float(m.group(3))
         sec_i = int(sec)
-        info["duration"] = (
-            f"{h}:{minute:02d}:{sec_i:02d}" if h else f"{minute}:{sec_i:02d}"
-        )
+        info["duration"] = f"{h}:{minute:02d}:{sec_i:02d}" if h else f"{minute}:{sec_i:02d}"
     # 整体码率
     m = _RE_BITRATE.search(text)
     if m:
@@ -85,7 +63,8 @@ def _parse_media_text(text: str) -> dict:
         for seg in stream.split(",")[1:]:
             key = seg.strip().lower()
             if key in _CHANNELS:
-                info["channels"] = _CHANNELS[key]
+                # 映射值为英文源文，显示时按当前语言翻译
+                info["channels"] = translate_ui(_CHANNELS[key])
                 break
         mb = _RE_STREAM_BITRATE.search(stream)
         if mb:
@@ -99,7 +78,7 @@ def _parse_media_text(text: str) -> dict:
 
 
 def _run_ffmpeg(ffmpeg_path: str, cmd_suffix: list) -> "subprocess.CompletedProcess | None":
-    """执行 ffmpeg 探测并返回结果；路径无效 / 超时 / 系统错误返回 None。"""
+    "\u6267\u884c ffmpeg \u63a2\u6d4b\u5e76\u8fd4\u56de\u7ed3\u679c\uff1b\u8def\u5f84\u65e0\u6548 / \u8d85\u65f6 / \u7cfb\u7edf\u9519\u8bef\u8fd4\u56de None\u3002"
     if not ffmpeg_path or not os.path.isfile(ffmpeg_path):
         return None
     cmd = [ffmpeg_path, "-hide_banner", "-i", cmd_suffix[0]] + cmd_suffix[1:]
@@ -117,10 +96,7 @@ def _run_ffmpeg(ffmpeg_path: str, cmd_suffix: list) -> "subprocess.CompletedProc
 
 
 def probe_audio_info(ffmpeg_path: str, audio_path: str) -> dict:
-    """探测单个音频文件的元数据（不含封面），失败返回空 dict。
-
-    供「查看信息」对话框同步调用。返回字段见 ``_parse_media_text``。
-    """
+    "\u63a2\u6d4b\u5355\u4e2a\u97f3\u9891\u6587\u4ef6\u7684\u5143\u6570\u636e\uff08\u4e0d\u542b\u5c01\u9762\uff09\uff0c\u5931\u8d25\u8fd4\u56de\u7a7a dict\u3002\n\n    \u4f9b\u300c\u67e5\u770b\u4fe1\u606f\u300d\u5bf9\u8bdd\u6846\u540c\u6b65\u8c03\u7528\u3002\u8fd4\u56de\u5b57\u6bb5\u89c1 ``_parse_media_text``\u3002\n"
     if not audio_path or not os.path.isfile(audio_path):
         return {}
     result = _run_ffmpeg(ffmpeg_path, [audio_path])
@@ -130,16 +106,7 @@ def probe_audio_info(ffmpeg_path: str, audio_path: str) -> dict:
 
 
 def probe_media(ffmpeg_path: str, audio_path: str) -> tuple:
-    """返回 ``(原始封面字节 | None, info_dict)``，签名保持不变。
-
-    B 方案：封面由 ``extract_cover_bytes`` 直读 FLAC/MP3 标签块（不启进程），
-    元数据仍由 ``probe_audio_info`` 起一次 ffmpeg 探测。原来「一次 ffmpeg
-    同时出 PNG + 元数据」的路径把最耗时的 PNG 编码绑在了每张卡片上；拆开后
-    每张卡片只剩几十毫秒的元数据探测，封面解析降到毫秒级。
-    无法识别的容器由 ``extract_cover_bytes`` 自行回退 ffmpeg（输出 PNG）。
-
-    任何失败返回 ``(None, {})`` 或半成功结果，绝不抛异常。
-    """
+    "\u8fd4\u56de ``(\u539f\u59cb\u5c01\u9762\u5b57\u8282 | None, info_dict)``\uff0c\u7b7e\u540d\u4fdd\u6301\u4e0d\u53d8\u3002\n\n    B \u65b9\u6848\uff1a\u5c01\u9762\u7531 ``extract_cover_bytes`` \u76f4\u8bfb FLAC/MP3 \u6807\u7b7e\u5757\uff08\u4e0d\u542f\u8fdb\u7a0b\uff09\uff0c\n    \u5143\u6570\u636e\u4ecd\u7531 ``probe_audio_info`` \u8d77\u4e00\u6b21 ffmpeg \u63a2\u6d4b\u3002\u539f\u6765\u300c\u4e00\u6b21 ffmpeg\n    \u540c\u65f6\u51fa PNG + \u5143\u6570\u636e\u300d\u7684\u8def\u5f84\u628a\u6700\u8017\u65f6\u7684 PNG \u7f16\u7801\u7ed1\u5728\u4e86\u6bcf\u5f20\u5361\u7247\u4e0a\uff1b\u62c6\u5f00\u540e\n    \u6bcf\u5f20\u5361\u7247\u53ea\u5269\u51e0\u5341\u6beb\u79d2\u7684\u5143\u6570\u636e\u63a2\u6d4b\uff0c\u5c01\u9762\u89e3\u6790\u964d\u5230\u6beb\u79d2\u7ea7\u3002\n    \u65e0\u6cd5\u8bc6\u522b\u7684\u5bb9\u5668\u7531 ``extract_cover_bytes`` \u81ea\u884c\u56de\u9000 ffmpeg\uff08\u8f93\u51fa PNG\uff09\u3002\n\n    \u4efb\u4f55\u5931\u8d25\u8fd4\u56de ``(None, {})`` \u6216\u534a\u6210\u529f\u7ed3\u679c\uff0c\u7edd\u4e0d\u629b\u5f02\u5e38\u3002\n"
     if not audio_path or not os.path.isfile(audio_path):
         return None, {}
     cover = extract_cover_bytes(ffmpeg_path, audio_path)
@@ -154,7 +121,7 @@ _RE_FILENAME_ARTIST = re.compile(r"\s*[-–—]\s*([^-–—\[\](),，]+?)\s*$")
 
 
 def guess_artist_from_name(file_name: str) -> str:
-    """从文件名推断歌手名（「歌名 - 歌手」取最后一段），无法判断返回空串。"""
+    "\u4ece\u6587\u4ef6\u540d\u63a8\u65ad\u6b4c\u624b\u540d\uff08\u300c\u6b4c\u540d - \u6b4c\u624b\u300d\u53d6\u6700\u540e\u4e00\u6bb5\uff09\uff0c\u65e0\u6cd5\u5224\u65ad\u8fd4\u56de\u7a7a\u4e32\u3002"
     stem = os.path.splitext(os.path.basename(file_name))[0]
     m = _RE_FILENAME_ARTIST.search(stem)
     return m.group(1).strip() if m else ""

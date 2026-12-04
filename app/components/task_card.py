@@ -1,12 +1,4 @@
-# coding: utf-8
-"""转换任务卡片 —— 单文件状态展示，由 TaskInterface 流式排布。
-
-卡片最左侧的 44×44 缩略图位支持两种模式（共用同一 QLabel）：
-- ``cover=True``：已解密页的专辑封面，初始主题占位图、后台回填；
-- ``icon=True``：任务页的平台图标，按后缀显示对应平台 logo，未映射
-  的后缀（明文等）显示默认音乐图标。
-两种模式互斥；均不启用时左侧位完全不创建，布局零改变。
-"""
+"\u8f6c\u6362\u4efb\u52a1\u5361\u7247 \u2014\u2014 \u5355\u6587\u4ef6\u72b6\u6001\u5c55\u793a\uff0c\u7531 TaskInterface \u6d41\u5f0f\u6392\u5e03\u3002\n\n\u5361\u7247\u6700\u5de6\u4fa7\u7684 44\u00d744 \u7f29\u7565\u56fe\u4f4d\u652f\u6301\u4e24\u79cd\u6a21\u5f0f\uff08\u5171\u7528\u540c\u4e00 QLabel\uff09\uff1a\n- ``cover=True``\uff1a\u5df2\u89e3\u5bc6\u9875\u7684\u4e13\u8f91\u5c01\u9762\uff0c\u521d\u59cb\u4e3b\u9898\u5360\u4f4d\u56fe\u3001\u540e\u53f0\u56de\u586b\uff1b\n- ``icon=True``\uff1a\u4efb\u52a1\u9875\u7684\u5e73\u53f0\u56fe\u6807\uff0c\u6309\u540e\u7f00\u663e\u793a\u5bf9\u5e94\u5e73\u53f0 logo\uff0c\u672a\u6620\u5c04\n  \u7684\u540e\u7f00\uff08\u660e\u6587\u7b49\uff09\u663e\u793a\u9ed8\u8ba4\u97f3\u4e50\u56fe\u6807\u3002\n\u4e24\u79cd\u6a21\u5f0f\u4e92\u65a5\uff1b\u5747\u4e0d\u542f\u7528\u65f6\u5de6\u4fa7\u4f4d\u5b8c\u5168\u4e0d\u521b\u5efa\uff0c\u5e03\u5c40\u96f6\u6539\u53d8\u3002\n"
 
 import os
 import time
@@ -42,12 +34,12 @@ _COVER_RADIUS = 6
 # 的主要成分之一。QPixmap 隐式共享，跨 QLabel 复用安全。
 # 键值随主题自动变化（切换后必 miss 重绘、自愈），挂 qconfig 信号清空只为
 # 收敛内存，不承担正确性。
-_PLACEHOLDER_CACHE: dict = {}      # (side, radius, 主题, 强调色) → QPixmap
-_PLATFORM_ICON_CACHE: dict = {}    # (图标资源路径, side, radius) → QPixmap
+_PLACEHOLDER_CACHE: dict = {}  # (side, radius, 主题, 强调色) → QPixmap
+_PLATFORM_ICON_CACHE: dict = {}  # (图标资源路径, side, radius) → QPixmap
 
 
 def _on_theme_changed_clear_placeholder(*_):
-    """主题 / 强调色切换：清空占位图缓存（平台图标与主题无关，不用清）。"""
+    "\u4e3b\u9898 / \u5f3a\u8c03\u8272\u5207\u6362\uff1a\u6e05\u7a7a\u5360\u4f4d\u56fe\u7f13\u5b58\uff08\u5e73\u53f0\u56fe\u6807\u4e0e\u4e3b\u9898\u65e0\u5173\uff0c\u4e0d\u7528\u6e05\uff09\u3002"
     _PLACEHOLDER_CACHE.clear()
 
 
@@ -59,25 +51,23 @@ _COVER_FADE_MS = 220
 
 # 任务状态 → (徽章构造方法, 文本)
 _STATUS_META = {
-    "pending": ("info", "待解密"),
-    "running": ("success", "解密中"),
-    "success": ("success", "已解密"),
-    "failed": ("warning", "失败"),
-    "skipped": ("info", "已跳过"),
+    "pending": ("info", "pending"),
+    "running": ("success", "decrypting"),
+    "success": ("success", "decrypted"),
+    "failed": ("warning", "failed"),
+    "skipped": ("info", "skipped"),
 }
 
 
-def _rounded_pixmap(pixmap: QPixmap, side: int = _COVER_SIDE,
-                    radius: int = _COVER_RADIUS) -> QPixmap:
-    """QPixmap → 居中裁剪 + 圆角缩略图（保持宽高比，不拉伸变形）。
-
-    封面字节与 qrc 平台图标统一走此函数：先把来源转成 QPixmap，再做同一套
-    居中裁剪 + 圆角，保证两类缩略图视觉一致。
-    """
+def _rounded_pixmap(
+    pixmap: QPixmap, side: int = _COVER_SIDE, radius: int = _COVER_RADIUS
+) -> QPixmap:
+    "QPixmap \u2192 \u5c45\u4e2d\u88c1\u526a + \u5706\u89d2\u7f29\u7565\u56fe\uff08\u4fdd\u6301\u5bbd\u9ad8\u6bd4\uff0c\u4e0d\u62c9\u4f38\u53d8\u5f62\uff09\u3002\n\n    \u5c01\u9762\u5b57\u8282\u4e0e qrc \u5e73\u53f0\u56fe\u6807\u7edf\u4e00\u8d70\u6b64\u51fd\u6570\uff1a\u5148\u628a\u6765\u6e90\u8f6c\u6210 QPixmap\uff0c\u518d\u505a\u540c\u4e00\u5957\n    \u5c45\u4e2d\u88c1\u526a + \u5706\u89d2\uff0c\u4fdd\u8bc1\u4e24\u7c7b\u7f29\u7565\u56fe\u89c6\u89c9\u4e00\u81f4\u3002\n"
     if pixmap.isNull():
         return QPixmap()
-    scaled = pixmap.toImage().scaled(side, side, Qt.KeepAspectRatioByExpanding,
-                                     Qt.SmoothTransformation)
+    scaled = pixmap.toImage().scaled(
+        side, side, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
+    )
     x, y = (scaled.width() - side) // 2, (scaled.height() - side) // 2
     square = scaled.copy(max(0, x), max(0, y), side, side)
     out = QImage(side, side, QImage.Format_ARGB32)
@@ -92,23 +82,17 @@ def _rounded_pixmap(pixmap: QPixmap, side: int = _COVER_SIDE,
     return QPixmap.fromImage(out)
 
 
-def _rounded_cover(png_bytes: bytes, side: int = _COVER_SIDE,
-                   radius: int = _COVER_RADIUS) -> QPixmap:
-    """封面图片字节（JPEG/PNG） → 居中裁剪 + 圆角缩略图（保持宽高比）。"""
+def _rounded_cover(
+    png_bytes: bytes, side: int = _COVER_SIDE, radius: int = _COVER_RADIUS
+) -> QPixmap:
+    "\u5c01\u9762\u56fe\u7247\u5b57\u8282\uff08JPEG/PNG\uff09 \u2192 \u5c45\u4e2d\u88c1\u526a + \u5706\u89d2\u7f29\u7565\u56fe\uff08\u4fdd\u6301\u5bbd\u9ad8\u6bd4\uff09\u3002"
     img = QImage.fromData(QByteArray(png_bytes))
     return _rounded_pixmap(QPixmap.fromImage(img), side, radius)
 
 
-def _placeholder_cover(side: int = _COVER_SIDE,
-                       radius: int = _COVER_RADIUS) -> QPixmap:
-    """无封面时的占位图：主题强调色淡底 + 音符图标（随主题切换重绘）。
-
-    输出只取决于 (尺寸, 圆角, 主题, 强调色)，按此作键走模块级缓存——
-    懒加载页滚动建卡是高频路径，命中直接返回，只有主题切换后第一张卡
-    才真正重绘一次。
-    """
-    key = (side, radius, str(qconfig.theme.value),
-           qconfig.themeColor.value.name())
+def _placeholder_cover(side: int = _COVER_SIDE, radius: int = _COVER_RADIUS) -> QPixmap:
+    "\u65e0\u5c01\u9762\u65f6\u7684\u5360\u4f4d\u56fe\uff1a\u4e3b\u9898\u5f3a\u8c03\u8272\u6de1\u5e95 + \u97f3\u7b26\u56fe\u6807\uff08\u968f\u4e3b\u9898\u5207\u6362\u91cd\u7ed8\uff09\u3002\n\n    \u8f93\u51fa\u53ea\u53d6\u51b3\u4e8e (\u5c3a\u5bf8, \u5706\u89d2, \u4e3b\u9898, \u5f3a\u8c03\u8272)\uff0c\u6309\u6b64\u4f5c\u952e\u8d70\u6a21\u5757\u7ea7\u7f13\u5b58\u2014\u2014\n    \u61d2\u52a0\u8f7d\u9875\u6eda\u52a8\u5efa\u5361\u662f\u9ad8\u9891\u8def\u5f84\uff0c\u547d\u4e2d\u76f4\u63a5\u8fd4\u56de\uff0c\u53ea\u6709\u4e3b\u9898\u5207\u6362\u540e\u7b2c\u4e00\u5f20\u5361\n    \u624d\u771f\u6b63\u91cd\u7ed8\u4e00\u6b21\u3002\n"
+    key = (side, radius, str(qconfig.theme.value), qconfig.themeColor.value.name())
     cached = _PLACEHOLDER_CACHE.get(key)
     if cached is not None:
         return cached
@@ -120,12 +104,12 @@ def _placeholder_cover(side: int = _COVER_SIDE,
     path = QPainterPath()
     path.addRoundedRect(0, 0, side, side, radius, radius)
     painter.setClipPath(path)
-    painter.fillRect(0, 0, side, side,
-                     QColor(color.red(), color.green(), color.blue(), 40))
+    painter.fillRect(0, 0, side, side, QColor(color.red(), color.green(), color.blue(), 40))
     icon_size = 24
     FluentIcon.MUSIC.render(
-        painter, QRect((side - icon_size) // 2, (side - icon_size) // 2,
-                       icon_size, icon_size), qconfig.theme
+        painter,
+        QRect((side - icon_size) // 2, (side - icon_size) // 2, icon_size, icon_size),
+        qconfig.theme,
     )
     painter.end()
     pixmap = QPixmap.fromImage(img)
@@ -134,22 +118,19 @@ def _placeholder_cover(side: int = _COVER_SIDE,
 
 
 class TaskCard(CardWidget):
-    """单个待转换/已转换文件卡片。"""
+    "\u5355\u4e2a\u5f85\u8f6c\u6362/\u5df2\u8f6c\u6362\u6587\u4ef6\u5361\u7247\u3002"
 
-    def __init__(self, file_path: str, parent=None, meta=None, badge=None,
-                 cover=False, icon=False, platform_icon=None):
-        """构建单张文件卡片。
-
-        ``meta`` 为 ``(size, mtime)`` 预取元数据：由扫描线程批量取齐后
-        传入，建卡不再逐卡访问磁盘；缺省时回退为本地 ``os.stat``。
-        ``badge`` 为 ``(文本, kind)`` 初始徽章：跳过默认"待解密"徽章的
-        创建-销毁-重建，长列表批量建卡时省一半徽章控件。
-        ``cover=True`` 在最左侧启用专辑封面位（仅已解密页使用）。
-        ``icon=True`` 在最左侧启用平台图标位（仅任务页使用），``platform_icon``
-        为官方 ``FluentIconBase`` 图标（如 ``PlatformIcon.QQ_MUSIC``）；其
-        ``path()`` 返回 ``:/`` qrc 路径，为 None 时显示默认音乐图标占位图。
-        两者均不传时完全不创建左侧缩略图控件，布局零改变。
-        """
+    def __init__(
+        self,
+        file_path: str,
+        parent=None,
+        meta=None,
+        badge=None,
+        cover=False,
+        icon=False,
+        platform_icon=None,
+    ):
+        '\u6784\u5efa\u5355\u5f20\u6587\u4ef6\u5361\u7247\u3002\n\n        ``meta`` \u4e3a ``(size, mtime)`` \u9884\u53d6\u5143\u6570\u636e\uff1a\u7531\u626b\u63cf\u7ebf\u7a0b\u6279\u91cf\u53d6\u9f50\u540e\n        \u4f20\u5165\uff0c\u5efa\u5361\u4e0d\u518d\u9010\u5361\u8bbf\u95ee\u78c1\u76d8\uff1b\u7f3a\u7701\u65f6\u56de\u9000\u4e3a\u672c\u5730 ``os.stat``\u3002\n        ``badge`` \u4e3a ``(\u6587\u672c, kind)`` \u521d\u59cb\u5fbd\u7ae0\uff1a\u8df3\u8fc7\u9ed8\u8ba4"\u5f85\u89e3\u5bc6"\u5fbd\u7ae0\u7684\n        \u521b\u5efa-\u9500\u6bc1-\u91cd\u5efa\uff0c\u957f\u5217\u8868\u6279\u91cf\u5efa\u5361\u65f6\u7701\u4e00\u534a\u5fbd\u7ae0\u63a7\u4ef6\u3002\n        ``cover=True`` \u5728\u6700\u5de6\u4fa7\u542f\u7528\u4e13\u8f91\u5c01\u9762\u4f4d\uff08\u4ec5\u5df2\u89e3\u5bc6\u9875\u4f7f\u7528\uff09\u3002\n        ``icon=True`` \u5728\u6700\u5de6\u4fa7\u542f\u7528\u5e73\u53f0\u56fe\u6807\u4f4d\uff08\u4ec5\u4efb\u52a1\u9875\u4f7f\u7528\uff09\uff0c``platform_icon``\n        \u4e3a\u5b98\u65b9 ``FluentIconBase`` \u56fe\u6807\uff08\u5982 ``PlatformIcon.QQ_MUSIC``\uff09\uff1b\u5176\n        ``path()`` \u8fd4\u56de ``:/`` qrc \u8def\u5f84\uff0c\u4e3a None \u65f6\u663e\u793a\u9ed8\u8ba4\u97f3\u4e50\u56fe\u6807\u5360\u4f4d\u56fe\u3002\n        \u4e24\u8005\u5747\u4e0d\u4f20\u65f6\u5b8c\u5168\u4e0d\u521b\u5efa\u5de6\u4fa7\u7f29\u7565\u56fe\u63a7\u4ef6\uff0c\u5e03\u5c40\u96f6\u6539\u53d8\u3002\n'
         super().__init__(parent)
         self.file_path = file_path
         # 文件大小供任务页工具栏汇总「共计大小」使用；元数据只 stat 一次
@@ -157,7 +138,7 @@ class TaskCard(CardWidget):
         self._status = "pending"
         self._badge = None
         self._cover_label = None
-        self._has_real_cover = False   # 左侧位当前是否显示真实图片（区别于默认占位图）
+        self._has_real_cover = False  # 左侧位当前是否显示真实图片（区别于默认占位图）
 
         # 固定高度、宽度自适应拉伸（网格均分填满整行）：
         # 高度固定保证网格行高与实际渲染一致，不重叠
@@ -215,7 +196,7 @@ class TaskCard(CardWidget):
 
     @staticmethod
     def _meta_values(file_path: str, meta=None) -> tuple[int, float | None]:
-        """取 (大小, 修改时间)；无预取元数据时只 stat 一次，失败返回空时间。"""
+        "\u53d6 (\u5927\u5c0f, \u4fee\u6539\u65f6\u95f4)\uff1b\u65e0\u9884\u53d6\u5143\u6570\u636e\u65f6\u53ea stat \u4e00\u6b21\uff0c\u5931\u8d25\u8fd4\u56de\u7a7a\u65f6\u95f4\u3002"
         if meta is not None:
             return meta[0], meta[1]
         try:
@@ -231,10 +212,7 @@ class TaskCard(CardWidget):
         return f"{format_size(self.size)} · {when}"
 
     def update_meta(self, size, mtime):
-        """刷新时同步卡片上的大小 / 修改时间（文本未变不 setText）。
-
-        元数据变化不该触发整页重建；文本相同也不投递 LayoutRequest。
-        """
+        "\u5237\u65b0\u65f6\u540c\u6b65\u5361\u7247\u4e0a\u7684\u5927\u5c0f / \u4fee\u6539\u65f6\u95f4\uff08\u6587\u672c\u672a\u53d8\u4e0d setText\uff09\u3002\n\n        \u5143\u6570\u636e\u53d8\u5316\u4e0d\u8be5\u89e6\u53d1\u6574\u9875\u91cd\u5efa\uff1b\u6587\u672c\u76f8\u540c\u4e5f\u4e0d\u6295\u9012 LayoutRequest\u3002\n"
         self.size = size
         text = self._meta_text(mtime)
         if self.metaLabel.text() != text:
@@ -244,18 +222,21 @@ class TaskCard(CardWidget):
         if status not in _STATUS_META:
             return
         self._status = status
-        method, text = _STATUS_META[status]
+        method, _ = _STATUS_META[status]
+        # lupdate 只抽取字面量，动态 self.tr(text) 在本类上下文里没有词条；
+        # 因此在这里显式列出各状态文案（模块级常量在翻译器安装前求值，不能用）。
+        text = {
+            "pending": self.tr("Pending"),
+            "running": self.tr("Decrypting"),
+            "success": self.tr("Decrypted"),
+            "failed": self.tr("Failed"),
+            "skipped": self.tr("Skipped"),
+        }[status]
         self.set_badge(text, method)
 
     def set_badge(self, text: str, kind: str = "info"):
-        """设置任意文本徽章（kind: info / success / warning）。
-
-        文本与类型都没变时直接返回：卡片复用 / 状态重复刷新时省去
-        InfoBadge 的销毁-重建（长列表滚动省一半徽章控件开销）。
-        先移除旧徽章再销毁，避免 deleteLater 延迟生效导致新旧徽章同帧叠加闪烁。
-        """
-        if (self._badge is not None
-                and getattr(self, "_badge_key", None) == (text, kind)):
+        "\u8bbe\u7f6e\u4efb\u610f\u6587\u672c\u5fbd\u7ae0\uff08kind: info / success / warning\uff09\u3002\n\n        \u6587\u672c\u4e0e\u7c7b\u578b\u90fd\u6ca1\u53d8\u65f6\u76f4\u63a5\u8fd4\u56de\uff1a\u5361\u7247\u590d\u7528 / \u72b6\u6001\u91cd\u590d\u5237\u65b0\u65f6\u7701\u53bb\n        InfoBadge \u7684\u9500\u6bc1-\u91cd\u5efa\uff08\u957f\u5217\u8868\u6eda\u52a8\u7701\u4e00\u534a\u5fbd\u7ae0\u63a7\u4ef6\u5f00\u9500\uff09\u3002\n        \u5148\u79fb\u9664\u65e7\u5fbd\u7ae0\u518d\u9500\u6bc1\uff0c\u907f\u514d deleteLater \u5ef6\u8fdf\u751f\u6548\u5bfc\u81f4\u65b0\u65e7\u5fbd\u7ae0\u540c\u5e27\u53e0\u52a0\u95ea\u70c1\u3002\n"
+        if self._badge is not None and getattr(self, "_badge_key", None) == (text, kind):
             return
         self._badge_key = (text, kind)
         if self._badge is not None:
@@ -269,16 +250,11 @@ class TaskCard(CardWidget):
         else:
             self._badge = InfoBadge.info(text, parent=self)
         self._badge.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self.hLayout.addWidget(self._badge, 0, Qt.AlignTop)   # 徽章自然宽度、贴右
+        self.hLayout.addWidget(self._badge, 0, Qt.AlignTop)  # 徽章自然宽度、贴右
 
     # ------------------------------------------------------------ 平台图标（任务页）
     def set_platform_icon(self, icon: FluentIconBase | None):
-        """设置平台图标；None 或无效资源回退默认音乐占位图。
-
-        ``icon`` 为官方 ``FluentIconBase`` 图标，经 ``icon.path()`` 取得 ``:/``
-        qrc 资源路径加载（遵循官方自定义图标用法），再复用与封面一致的圆角裁剪。
-        真实平台图标标记 ``_has_real_cover=True``，主题切换时不重绘覆盖。
-        """
+        "\u8bbe\u7f6e\u5e73\u53f0\u56fe\u6807\uff1bNone \u6216\u65e0\u6548\u8d44\u6e90\u56de\u9000\u9ed8\u8ba4\u97f3\u4e50\u5360\u4f4d\u56fe\u3002\n\n        ``icon`` \u4e3a\u5b98\u65b9 ``FluentIconBase`` \u56fe\u6807\uff0c\u7ecf ``icon.path()`` \u53d6\u5f97 ``:/``\n        qrc \u8d44\u6e90\u8def\u5f84\u52a0\u8f7d\uff08\u9075\u5faa\u5b98\u65b9\u81ea\u5b9a\u4e49\u56fe\u6807\u7528\u6cd5\uff09\uff0c\u518d\u590d\u7528\u4e0e\u5c01\u9762\u4e00\u81f4\u7684\u5706\u89d2\u88c1\u526a\u3002\n        \u771f\u5b9e\u5e73\u53f0\u56fe\u6807\u6807\u8bb0 ``_has_real_cover=True``\uff0c\u4e3b\u9898\u5207\u6362\u65f6\u4e0d\u91cd\u7ed8\u8986\u76d6\u3002\n"
         if self._cover_label is None:
             return
         if icon:
@@ -300,12 +276,7 @@ class TaskCard(CardWidget):
 
     # ------------------------------------------------------------ 封面（可选能力）
     def _fade_in_cover(self):
-        """封面真图淡入：占位图 → 专辑封面平滑过渡。
-
-        淡入期间给缩略图挂 QGraphicsOpacityEffect，结束后移除——稳态零
-        开销，不改变卡片其余部分的合成方式。重入（快速连续回填）时先收
-        掉上一次动画，从当前不透明度继续，不闪烁。
-        """
+        "\u5c01\u9762\u771f\u56fe\u6de1\u5165\uff1a\u5360\u4f4d\u56fe \u2192 \u4e13\u8f91\u5c01\u9762\u5e73\u6ed1\u8fc7\u6e21\u3002\n\n        \u6de1\u5165\u671f\u95f4\u7ed9\u7f29\u7565\u56fe\u6302 QGraphicsOpacityEffect\uff0c\u7ed3\u675f\u540e\u79fb\u9664\u2014\u2014\u7a33\u6001\u96f6\n        \u5f00\u9500\uff0c\u4e0d\u6539\u53d8\u5361\u7247\u5176\u4f59\u90e8\u5206\u7684\u5408\u6210\u65b9\u5f0f\u3002\u91cd\u5165\uff08\u5feb\u901f\u8fde\u7eed\u56de\u586b\uff09\u65f6\u5148\u6536\n        \u6389\u4e0a\u4e00\u6b21\u52a8\u753b\uff0c\u4ece\u5f53\u524d\u4e0d\u900f\u660e\u5ea6\u7ee7\u7eed\uff0c\u4e0d\u95ea\u70c1\u3002\n"
         label = self._cover_label
         if label is None:
             return
@@ -325,7 +296,7 @@ class TaskCard(CardWidget):
 
         def _done(ani_ref=ani, lab=label):
             self._cover_fade_ani = None
-            lab.setGraphicsEffect(None)   # 移除合成层，稳态绘制零开销
+            lab.setGraphicsEffect(None)  # 移除合成层，稳态绘制零开销
             ani_ref.deleteLater()
 
         ani.valueChanged.connect(_tick)
@@ -334,29 +305,20 @@ class TaskCard(CardWidget):
         ani.start()
 
     def set_cover_pixmap(self, pixmap: QPixmap | None):
-        """直接贴已裁剪好的 44×44 圆角缩略图（缩略图缓存命中路径）。
-
-        与 ``set_cover`` 的区别：跳过 PNG 解码 / 缩放 / 圆角裁剪，实测
-        40 张从约 651ms 降到 0.17ms。``None`` 表示该文件确认无封面，
-        回退主题色占位图。调用方负责保证 pixmap 尺寸与圆角已处理完毕。
-        """
+        "\u76f4\u63a5\u8d34\u5df2\u88c1\u526a\u597d\u7684 44\u00d744 \u5706\u89d2\u7f29\u7565\u56fe\uff08\u7f29\u7565\u56fe\u7f13\u5b58\u547d\u4e2d\u8def\u5f84\uff09\u3002\n\n        \u4e0e ``set_cover`` \u7684\u533a\u522b\uff1a\u8df3\u8fc7 PNG \u89e3\u7801 / \u7f29\u653e / \u5706\u89d2\u88c1\u526a\uff0c\u5b9e\u6d4b\n        40 \u5f20\u4ece\u7ea6 651ms \u964d\u5230 0.17ms\u3002``None`` \u8868\u793a\u8be5\u6587\u4ef6\u786e\u8ba4\u65e0\u5c01\u9762\uff0c\n        \u56de\u9000\u4e3b\u9898\u8272\u5360\u4f4d\u56fe\u3002\u8c03\u7528\u65b9\u8d1f\u8d23\u4fdd\u8bc1 pixmap \u5c3a\u5bf8\u4e0e\u5706\u89d2\u5df2\u5904\u7406\u5b8c\u6bd5\u3002\n"
         if self._cover_label is None:
             return
         if pixmap is not None and not pixmap.isNull():
             self._cover_label.setPixmap(pixmap)
             if not self._has_real_cover:
-                self._fade_in_cover()   # 占位 → 真图：淡入过渡
+                self._fade_in_cover()  # 占位 → 真图：淡入过渡
             self._has_real_cover = True
         else:
             self._cover_label.setPixmap(_placeholder_cover())
             self._has_real_cover = False
 
     def set_cover(self, png_bytes: bytes | None) -> QPixmap | None:
-        """PNG 字节 → 解码裁剪并显示；返回生成的缩略图供调用方缓存。
-
-        返回 ``None`` 表示无封面 / 字节无效（当前显示占位图）；调用方应把
-        这个 None 也缓存起来，避免对无封面文件重复解码、重复起 ffmpeg。
-        """
+        "PNG \u5b57\u8282 \u2192 \u89e3\u7801\u88c1\u526a\u5e76\u663e\u793a\uff1b\u8fd4\u56de\u751f\u6210\u7684\u7f29\u7565\u56fe\u4f9b\u8c03\u7528\u65b9\u7f13\u5b58\u3002\n\n        \u8fd4\u56de ``None`` \u8868\u793a\u65e0\u5c01\u9762 / \u5b57\u8282\u65e0\u6548\uff08\u5f53\u524d\u663e\u793a\u5360\u4f4d\u56fe\uff09\uff1b\u8c03\u7528\u65b9\u5e94\u628a\n        \u8fd9\u4e2a None \u4e5f\u7f13\u5b58\u8d77\u6765\uff0c\u907f\u514d\u5bf9\u65e0\u5c01\u9762\u6587\u4ef6\u91cd\u590d\u89e3\u7801\u3001\u91cd\u590d\u8d77 ffmpeg\u3002\n"
         if self._cover_label is None:
             return None
         if png_bytes:
@@ -364,7 +326,7 @@ class TaskCard(CardWidget):
             if not pixmap.isNull():
                 self._cover_label.setPixmap(pixmap)
                 if not self._has_real_cover:
-                    self._fade_in_cover()   # 占位 → 真图：淡入过渡
+                    self._fade_in_cover()  # 占位 → 真图：淡入过渡
                 self._has_real_cover = True
                 return pixmap
         self._cover_label.setPixmap(_placeholder_cover())
@@ -372,7 +334,7 @@ class TaskCard(CardWidget):
         return None
 
     def refresh_cover_placeholder(self):
-        """主题/强调色切换时重绘占位图——只影响仍显示占位图的卡片。"""
+        "\u4e3b\u9898/\u5f3a\u8c03\u8272\u5207\u6362\u65f6\u91cd\u7ed8\u5360\u4f4d\u56fe\u2014\u2014\u53ea\u5f71\u54cd\u4ecd\u663e\u793a\u5360\u4f4d\u56fe\u7684\u5361\u7247\u3002"
         if self._cover_label is None or self._has_real_cover:
             return
         self._cover_label.setPixmap(_placeholder_cover())

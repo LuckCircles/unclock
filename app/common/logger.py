@@ -1,5 +1,4 @@
-# coding: utf-8
-"""loguru 日志配置 —— 写入项目根 app.log（已 gitignore）。"""
+"loguru \u65e5\u5fd7\u914d\u7f6e \u2014\u2014 \u5199\u5165\u9879\u76ee\u6839 app.log\uff08\u5df2 gitignore\uff09\u3002"
 
 from loguru import logger
 

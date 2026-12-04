@@ -11,6 +11,134 @@
 > 「刷新 = 屏幕闪一次、卡片位置与内容均不变」的契约。新契约为
 > **「刷新后列表回到顶部，卡片从第一张开始自上而下逐张刷新」**。
 
+### 重构：按 Fluent-M3U8 迁移整套 i18n 机制（2026-12-02）
+
+- 用户选定方案 2，参考 `zhiyiYo/Fluent-M3U8`：界面文案统一 `self.tr("中文")`，`pyside6-lupdate` 按**类上下文**抽取 ts，翻译器在 `main.py` 创建控件前安装一次，切换语言**重启生效**。
+- `app/common/i18n.py`：移除 `setText`/`setToolTip`/`addItem` 等 monkeypatch、`retranslate_widgets`、`_WindowShowFilter`、`apply_language()` 重翻译语义；保留 `resolve_language()` / `install_language()` / `translate_ui()`（后者供 service/common 非 QObject 文案，仍走 `UI` 上下文并支持数字 `%1` 归一）。`register_retranslate_hook` 降级为空兼容函数。
+- `main.py`：改用 `install_language()`，删掉建窗后的第二次重翻译。`config.py`：`language` 项加 `restart=True`。`setting_interface.py`：语言切换改为提示「配置将在重启后生效」，移除 hook。
+- view/components/service 全量把用户可见文案改为 `self.tr(...)`；f-string 内嵌 `self.tr()` 会漏抽取，已统一先赋值再拼接；动态数字用 `%1` + `.replace()`。右键菜单四项也已纳入。
+- `app/resource/i18n/build_i18n.py`：改为 lupdate 流程——`-extensions py -tr-function-alias 'tr+=translate_ui'` 抽取全部源码到 ts，按 `TRANSLATIONS` 填英文译文（`zh_CN` 做 identity），补 `UI` 上下文保证 `translate_ui()` 命中，再 lrelease + rcc 重编译 `resource_rc.py`。本次抽取 283 条源文，生成 613 条译文，字典 356 条，无缺译告警。
+- **验证（仅源码，未执行任何 Nuitka 打包）**：`compileall` 通过；`ruff format --check` 52/52、`ruff check` All passed；离屏英文模式控件未翻译数 **0**，中英文窗口标题/语言卡片/右键菜单/`translate_ui` 日志均正确；三套回归 31/31、0 失败、25/25 全 PASS；跨层依赖违规 0。
+
+### 国际化：修复工具检测日志「命令行」漏译（2026-12-03）
+
+- 用户反馈英文模式日志 `Tool check um.exe: v0.2.20 (Ready / 命令行 -v)` 中来源仍为中文。根因：`app/service/tool_detector.py::_probe()` 成功分支把版本来源写成转义中文串 `\u547d\u4ee4\u884c <args>`，`_source_text()` 的 `source.startswith("cli")` 分支未命中；英文 QM 是恒等映射，于是原样输出中文。
+- 修复：来源标记统一为 ASCII `cli <args>`；显示时由 `_source_text()` 走 `translate_ui("CLI")` + 后缀拼接。中文模式仍显示「命令行 -v」，英文模式显示 `CLI -v`；无需新增词条或重建 QM。
+- **验证（仅源码，未执行任何 Nuitka 打包）**：离屏加载 `en_US.qm` / `zh_CN.qm`，`cli -v`、`cli -V`、`file_properties` 与整行日志翻译均正确；`py_compile` 通过。AST 复查 `app/` 下非文档字符串中文仅剩配置旧值迁移键、语言卡「中文」选项与未使用的状态文本常量，均不进入本次英文日志路径。
+
+### 国际化：清理检视轮发现的真实漏译与中文标点（2026-12-03）
+
+- 用户圈定上一轮「真实漏译 / 中文标点混入（建议修）」清单后开始修复；全程仅源码，未执行任何 Nuitka 打包。
+- `main.py`：把 `SingletonApplication` 构造与 `install_language()` 提到启动日志之前，三条启动日志改为 `translate_ui("Music Unlock Tool started")` / `translate_ui("Project root: %1")` / `translate_ui("Another instance is already running; exiting")`；`application.py` 构造期显示名与单实例锁失败 `print`、`config.py` 写盘失败 `print` 统一改英文源文（这些位于翻译器安装前，不再输出中文）。
+- 中文标点：新增可翻译的 `, ` / ` (%1)` / `: ` 模板（zh 分别为 `、` / `（%1）` / `：`），替换 `main_window.py:132`、`task_interface.py:280`、`tool_download_dialog.py:68,216`、`tool_downloader.py:862,881`、`rust_decrypt.py:281` 的硬编码顿号/全角括号/全角冒号。
+- `version_card.py`：状态徽章 `READY`/`MISS` 改为 `self.tr("Ready")` / `self.tr("Missing")`，复用已有类上下文词条；`empty_status.py` 默认提示改 `"No files"`；`task_card.py` 未使用的 `_STATUS_META` 文本列改 ASCII。
+- `build_i18n.py` 新增 4 条映射并重编译：393 源文 / 714 译文 / 452 字典条目，零缺译告警。
+- **验证（仅源码）**：离屏中英实测 `Project root: …` / `um.exe、ffmpeg.exe` vs `um.exe, ffmpeg.exe` / `（reason）` vs ` (reason)` / `：detail` vs `: detail` / 徽章 `就绪/缺失` vs `Ready/Missing`；AST 复查非文档中文仅剩用户指定的语言卡「中文」与配置迁移旧键；`py_compile`、`ruff format --check` 52/52、`ruff check` 全通过。未打包。
+
+### 源码结构：非注释区零中文字符（2026-12-03）
+
+- 用户要求「源码零中文，避免乱码」，随后明确「注释里面的中文不用动」。最终边界：**注释保留中文原文，非注释区零中文字符**。
+- 字符串字面量：836 处中文（含字典键值、docstring）以 `\uXXXX` / JSON 转义写入源码，运行时求值仍为中文，功能与显示完全不变；f-string 内 5 处中文单独转义。
+- 内部值 ASCII 化（74 处）：语言 `中文/英文/自动` → `zh/en/auto`；三态 `否/是/默认` → `no/yes/default`；编码器 `自动选择` → `auto`；来源 `已解密/已添加/全部/歌手名/专辑名/命令行/文件属性` → `decrypted/added/all/artist/album/cli/file_properties`。
+- `config.py` 新增 `_migrate_legacy_option_values()`：启动时把旧版中文选项值改写为 ASCII 并落盘，兼容已有 `config.json`（实测中文旧值正确迁移）。
+- 转义源码后重新生成 ts/qm/qrc：384 源文 / 706 译文 / 448 映射，零缺译。
+- **验证（仅源码，未打包）**：非注释区中文字符 **0**，注释中文 1159 行原样保留；中英文实测界面/菜单/徽章/日志/筛选显示全部正确（中文模式全中文、英文模式残留仅「中文」选项）；`ruff format --check` 52/52、`ruff check` 全过、`compileall` OK；回归 31/31 + 25/25，`verify_no_blank_gap` 仍为已确认无关的 1 项过时断言。
+
+### 国际化：源码文案改为英文原文（2026-12-03）
+
+- 按用户要求，`self.tr()` / `translate_ui()` 内统一改为英文源文，避免界面文案的源码出现中文。共替换 447 处（434 处字面量 + 13 处三元表达式/全角标点嵌套），沿用 `TRANSLATIONS` 的反向映射，未改动任何布局、业务逻辑或配置键。
+- `app/resource/i18n/build_i18n.py`：新增 `EN_TO_ZH` 反向字典，`sourcelanguage` 改为 `en_US`；`en_US.qm` 为英文恒等映射，`zh_CN.qm` 按反向字典回填中文。本次 384 条源文 / 706 条译文 / 448 条映射，零缺译。
+- 补齐不经 `tr()` 的动态文案来源：`config.py` 的 `CONVERSION_OPTIONS` 标签、`media_info.py` 声道映射、`decrypted_interface.py` 空状态提示、`tool_detector.py` 版本来源、`converter.py` 警告中的标签。
+- 语言下拉按用户规则显示为「中文 / EN / AUTO」（中文模式为「中文 / EN / 自动」）；配置内部值仍是「中文/英文/自动」，兼容已有 `config.json`。
+- **验证（仅源码，未执行打包）**：源码 `tr()` 内中文 **0**；英文模式全窗口残留中文仅 1 处（用户指定保留的「中文」选项）；中文模式窗口/日志/徽章/右键菜单全部中文。`ruff format --check` 52/52、`ruff check` 全通过、`compileall` OK。回归 `verify_relayout_motion` 31/31、`verify_three_hotspot_fixes` 25/25；`verify_no_blank_gap` 有 1 项 `还原后仍为正常列数`（实际 cols=4、断言期望 2）——`_CARD_MIN_W` 在 HEAD 与工作区同为 260，列数为纯几何计算，与本次文案改动无关。
+- 保留项：中文注释、docstring、内部配置值与翻译字典键不进入 UI，不会乱码，本轮未改。
+
+### 国际化：补齐解析结果与元数据文案（2026-12-02）
+
+- 用户反馈英文模式下「解密成功: …」日志仍是中文。根因：该文案来自 `app/common/utils.py::simplify_process_line()` 的返回值（工具输出解析后交给日志页），不是 `logger.*` 调用，前一轮扫描范围未覆盖。
+- `utils.py`：成功/失败/任务失败三条返回文案及「未知文件/输出文件/未知错误」兜底全部改为 `translate_ui` 模板 + `%1/%2`。
+- 同类遗漏一并补齐：`encoder_probe.supported_hint()` 的「未探测到」、`media_info` 声道名（在使用点翻译，模块级映射保留中文原值）、`tool_downloader` 线路诊断「返回 HTML 页面」与「第%1轮」、`main.py` 在装载翻译器后覆盖应用显示名。
+- `build_i18n.py` 新增 13 条词条，重建后 387 源文 / 713 译文 / 451 字典条目。
+- **验证（仅源码）**：英文实测 `Decryption succeeded: a.kgm -> a.flac`、`Decryption failed: a.kgm (bad file)`、`Task failed: boom`、`none detected`、`Mono/Stereo/5.1 channels/7.1 channels`、`attempt 2`、`returned an HTML page`；全量未包裹中文复查仅剩配置键/内部比较值/启动前控制台输出；`ruff format --check` 52/52、`ruff check` 全通过、`compileall` 通过、三套回归全 PASS。未打包。
+
+### 国际化：日志与异常文案纳入翻译（2026-12-02）
+
+- 用户确认后把运行日志页可见的中文也纳入国际化。覆盖 45 处 logger 调用、31 处异常消息、`LineProbe.summary()` 的线路诊断文案，以及工具检测/下载过程中经 `str(e)` 进入日志的中文。
+- 统一改为 `translate_ui("中文模板 %1 ...").replace("%1", str(值))` 整句模板；技术标识（um / ffmpeg / qmpc-mmkv-cli / Gitea / GitHub / audioHash / HTTP 206 等）与变量名、控制流、日志级别保持不变。
+- `app/resource/i18n/build_i18n.py` 新增 `_LOG_TRANSLATIONS`（82 条日志/异常词条）并 `TRANSLATIONS.update(...)`；重新生成 ts/qm/qrc：抽取 378 条源文、700 条译文、字典 438 条。
+- **验证（仅源码）**：AST 复查未包裹的 logger 调用 0、未包裹的中文异常消息 0；源码 `translate_ui` 字面量缺词条 0；英文模式日志模板抽查（启动/停止/线路探测/封面保存/引擎错误等）均输出英文并正确回填 `%1`；`ruff format --check` 52/52、`ruff check` 全通过、`compileall` 通过、三套回归 31/31 + 0 失败 + 25/25。未打包。
+
+### 国际化：修复数据驱动文案漏译（2026-12-02）
+
+- 用户截图反馈英文模式下「已解密」徽章与文件信息对话框 `Source` 字段仍显示中文。
+- `app/components/task_card.py`：`set_status()` 原用动态 `self.tr(text)`，`lupdate` 无法抽取，TaskCard 上下文无词条。改为在方法内显式列出五种状态的 `self.tr("待解密")` 等字面量，重建 ts/qm/qrc 后命中译文。
+- `app/view/decrypted_interface.py`：新增 `_source_display()`，把内部中文来源值（"已解密"/"已添加"，仍用于比较与筛选）在显示处翻译；卡片徽章、复用/刷新路径与传给 `FileInfoDialog` 的来源字段统一走该方法。
+- 重新运行 `build_i18n.py`：抽取 291 条源文、生成 618 条译文，TaskCard 上下文新增 5 条状态词条。
+- **验证（仅源码）**：英文模式五种状态徽章依次为 `Pending/Decrypting/Decrypted/Failed/Skipped`，来源标签 `Decrypted/Added`；中文模式保持原样；英文模式全窗口控件/下拉/QAction 扫描残留中文 **0**；`ruff format --check` 52/52、`ruff check` 全通过、`compileall` 通过、三套回归 31/31 + 0 失败 + 25/25。未打包。
+
+### 国际化：接入 QFluentWidgets 内置翻译器（2026-12-02）
+
+- `app/common/i18n.py` 的 `install_language()` 按解析出的 locale 构造并安装 `FluentTranslator`，用于翻译 QFluentWidgets 自带控件文案（如 MessageBox 的 `Cancel`/`OK`）；与本项目 `:/i18n/*.qm` 并存，两者上下文互不冲突。
+- `main.py` 单实例提示框的窗口标题、正文与「确定」按钮补齐 `translate_ui(...)`——此前遗漏，英文模式仍显示中文。三条词条已在 `build_i18n.py` 字典中，无需重建 ts/qm/qrc。
+- **验证（仅源码）**：英文模式库内文案 `Cancel`/`OK`，中文模式 `取消`/`确认`；单实例文案英文 `Music Unlock Tool` / `The program is already running.` / `OK`，中文原样；`ruff format --check` 52/52、`ruff check` 全通过、`compileall` 通过、三套回归 31/31 + 0 失败 + 25/25，跨层违规 0。未打包。
+
+### 国际化：语言设置卡片改用 self.tr()（2026-12-02）
+
+- 用户圈定范围：**只改设置页「语言」卡片**，其他代码不动。
+- `app/view/setting_interface.py`：`languageCard` 的标题、说明与三个下拉选项由字面量改为 `self.tr(...)`。
+- **验证（仅源码，未打包）**：`py_compile` 通过；离屏按启动流程（`install_language()` → 构造页面 → `apply_language()`）实测，英文模式显示 `Language` / `Chinese, English, Auto`，中文模式显示「语言 / 中文、英文、自动」，与改动前一致。
+- 说明：现有 qm 上下文为 `UI`，`self.tr()` 在此处仅作标记；实际翻译仍由 `apply_language()` 的重翻译流程完成，未改动 `build_i18n.py` / ts / qm / qrc。
+
+### 工具链：接入 Ruff 并全量格式化（2026-12-02）
+
+**新增 `ruff.toml`**：`target-version=py312`、`line-length=100`、`indent-width=4`；`[format]` 用 `indent-style="space"` / `quote-style="double"` / `line-ending="auto"`；`[lint]` 选 `E4,E7,E9,F,I,B,UP`，`__init__.py` 豁免 F401。排除 `resource_rc.py`（11MB 生成物）、`.venv`、`releases`、`tools`。
+注意：ruff 0.17.6 把 `indent-width` 移到顶层，`[format]` 只接受 `indent-style`（旧写法会 TOML 解析失败）。
+
+**检查（格式化前）发现 5 项**（格式化后仍为 5 项，ruff format 不改这类问题）：
+
+| 位置 | 规则 | 性质 |
+|---|---|---|
+| `app/resource/i18n/build_i18n.py:391` | F601 | `TRANSLATIONS` 中 `"关闭": "Close"` 与第 34 行重复，值相同，无害冗余 |
+| `app/common/rust_decrypt.py:253` | B905 | `zip(lines[0::2], lines[1::2])` 未显式 `strict=` |
+| `app/components/grid_card_container.py:1144` | B905 | `zip(cards, starts)` 未显式 `strict=` |
+| `app/service/tool_downloader.py:715` / `:729` | B904 | `except` 内 `raise DownloadCancelled()` 未带 `from` |
+
+以上 5 项初检时未自动修复（涉及语义判断）；用户授权后已逐项手工修复，明细见本节末。
+
+**格式化**：33 个文件重排，19 个原本合规；格式化后 `ruff format --check` 52/52 通过。
+
+**验证（仅源码）**：`compileall` 通过；`build_command()` 静态核对仍为 4 exe / 13 排除项 / 版本 0.1.0 / 入口 main.py。未执行打包。
+
+**配置收敛（同日）**：删除 `ruff.toml`，全部配置并入唯一 `pyproject.toml`（`[tool.black]` + `[tool.ruff]`）。`line-length=100`、`target-version=py312` 两边一致，Black 的 `extend-exclude` 同步排除 11MB 生成资源。
+实测 Ruff 0.17.6 与 Black 26.5.1 在两处无法靠配置对齐：三元表达式换行（`file_info_dialog.py`）、元组解包括号（`decrypted_interface.py`）；Ruff `--preview` 仍不能解决且引入额外改动。故**明确分工：格式化统一用 `black .`，Ruff 只做 lint**，移除 `[tool.ruff.format]` 以避免互相改写。最终 `black --check` 47/47 通过，`ruff check` 仍为上述 5 项。
+
+**修复 5 项 Ruff 问题（同日，用户授权）**：
+
+| 位置 | 规则 | 修复 | 依据 |
+|---|---|---|---|
+| `build_i18n.py:384` | F601 | 删除重复的 `"关闭": "Close"` | 第 34 行已有同值，dict 行为不变 |
+| `rust_decrypt.py:257` | B905 | `zip(..., strict=False)` | 奇数行原行为是静默丢弃尾项，保持语义 |
+| `grid_card_container.py:1144` | B905 | `zip(cards, starts, strict=True)` | `cards`/`starts` 由同一 `prepared` 同步构造且同步 extend，恒等长；作不变量断言 |
+| `tool_downloader.py:705` / `:719` | B904 | `raise DownloadCancelled() from None` | 把底层异常转为"用户主动取消"控制流，抑制无关异常链 |
+
+**验证（仅源码）**：`ruff check .` → **All checks passed**；`compileall` 通过；`build_command()` 静态核对不变；offscreen 回归 `verify_relayout_motion` 31/31、`verify_no_blank_gap` 0 失败、`verify_three_hotspot_fixes` 25/25，跨层违规均为 0。未执行打包。
+
+**工具链最终收敛（用户 2026-12-02 决定）**：以 Ruff 为准，不再适配 Black——删除 `[tool.black]` 配置，恢复 `[tool.ruff.format]`。格式化命令改为 `ruff format .`（不再是 `black .`），`ruff check .` 继续负责 lint。切换后 1 个文件回到 Ruff 风格，`ruff format --check` 52/52、`ruff check` 全通过，上述回归复测仍全 PASS。
+
+### 重构：精简 build.py（2026-12-02）
+
+**改动**：仿照扁平 args 列表 + 平台分支的写法，把 `build.py` 从 **266 行压到 77 行**。
+
+| 删除 | 保留 |
+|---|---|
+| `build_windows_icon()`（SVG→多尺寸 ICO 手写）、`compile_qrc()`、`preflight()` | tools/\*.exe 动态内嵌（4 个 exe）、13 项实测体积排除参数 |
+| 编译计时、产物体积统计、`time` 导入 | 从 `pyproject.toml` 动态读版本（项目无 `app/common/setting.py`） |
+| 约 50 行排除项原理注释 | win32 / darwin / else 三分支 |
+
+**依据**：`icon.ico` 与 `resource_rc.py` 均已入库且存在，无需每次构建重生成；macOS 分支仅兜底（tools/ 内嵌的是 Windows exe），不带图标。
+
+**验证（仅源码，禁止打包）**：`py_compile` 通过；静态核对 `build_command()` 输出——版本 `0.1.0` 正确填充、4 个 exe 全部内嵌、13 项排除参数齐全、QtXml/pywin32/qjpeg/OpenSSL/qwindows 均未被误排除、入口为 `main.py`。**未执行任何打包命令**；新脚本未做真实编译验证。
+
 ### 修复：重复子进程 / 全量预探测 / 日志热路径（2026-11-30）
 
 **基线（新增 `cache/bench_three_hotspots.py`，源码级实测）**：40 次 KGM v5 查询 = 40 次子进程 + 40 次 SQLite 连接；列表重建给 2000 个条目全量排队；300 条日志 = 300 次 `appendHtml` / 约 70ms；800 行进程输出 = 800 次 DEBUG 写盘准备。

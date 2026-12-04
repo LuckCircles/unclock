@@ -1,26 +1,4 @@
-# coding: utf-8
-"""Unlock Music GUI — 基于 PySide6 + QFluentWidgets 的分层应用包。
-
-分层组织（依赖方向自下而上，下层不得反向 import 上层）：
-
-- ``common``     基础设施 + 无状态纯逻辑层
-                 配置 / 信号总线 / 日志 / 国际化 / 资源 / 工具函数，
-                 以及**不持有 Qt 对象生命周期、不向 signalBus 广播事件**的
-                 纯业务逻辑——含外部进程的无状态封装（解密流程编排、ffmpeg
-                 编码器 / 元数据探测、封面与标签解析、任务规划、目录扫描
-                 归类等）。这些模块可脱离事件循环单独调用与单测，故归入
-                 common 而非 service。
-- ``components`` 可复用 UI 组件层（自定义控件、卡片、对话框、网格容器基类）。
-                 只依赖 common 与同层组件，经信号 / 回调与上层解耦，
-                 自身不广播 signalBus、不管理业务进程生命周期。
-- ``service``    有状态的 Qt 应用服务层
-                 QObject 子类，持有 QProcess / 线程池等生命周期，经 signalBus
-                 与 view 双向收发领域事件（如批量解密调度、工具链检测）。
-                 纯逻辑 / 无状态进程封装留给 common，本层只做编排与事件桥接。
-- ``view``       界面层（主窗口与各页面）：装配 components、持有 service 实例、
-                 桥接信号总线，只负责呈现与用户交互编排。
-- ``resource``   静态资源（图片 / 翻译文件经 qrc 编译内嵌，运行时以 ``:/`` 访问）。
-"""
+"Unlock Music GUI \u2014 \u57fa\u4e8e PySide6 + QFluentWidgets \u7684\u5206\u5c42\u5e94\u7528\u5305\u3002\n\n\u5206\u5c42\u7ec4\u7ec7\uff08\u4f9d\u8d56\u65b9\u5411\u81ea\u4e0b\u800c\u4e0a\uff0c\u4e0b\u5c42\u4e0d\u5f97\u53cd\u5411 import \u4e0a\u5c42\uff09\uff1a\n\n- ``common``     \u57fa\u7840\u8bbe\u65bd + \u65e0\u72b6\u6001\u7eaf\u903b\u8f91\u5c42\n                 \u914d\u7f6e / \u4fe1\u53f7\u603b\u7ebf / \u65e5\u5fd7 / \u56fd\u9645\u5316 / \u8d44\u6e90 / \u5de5\u5177\u51fd\u6570\uff0c\n                 \u4ee5\u53ca**\u4e0d\u6301\u6709 Qt \u5bf9\u8c61\u751f\u547d\u5468\u671f\u3001\u4e0d\u5411 signalBus \u5e7f\u64ad\u4e8b\u4ef6**\u7684\n                 \u7eaf\u4e1a\u52a1\u903b\u8f91\u2014\u2014\u542b\u5916\u90e8\u8fdb\u7a0b\u7684\u65e0\u72b6\u6001\u5c01\u88c5\uff08\u89e3\u5bc6\u6d41\u7a0b\u7f16\u6392\u3001ffmpeg\n                 \u7f16\u7801\u5668 / \u5143\u6570\u636e\u63a2\u6d4b\u3001\u5c01\u9762\u4e0e\u6807\u7b7e\u89e3\u6790\u3001\u4efb\u52a1\u89c4\u5212\u3001\u76ee\u5f55\u626b\u63cf\n                 \u5f52\u7c7b\u7b49\uff09\u3002\u8fd9\u4e9b\u6a21\u5757\u53ef\u8131\u79bb\u4e8b\u4ef6\u5faa\u73af\u5355\u72ec\u8c03\u7528\u4e0e\u5355\u6d4b\uff0c\u6545\u5f52\u5165\n                 common \u800c\u975e service\u3002\n- ``components`` \u53ef\u590d\u7528 UI \u7ec4\u4ef6\u5c42\uff08\u81ea\u5b9a\u4e49\u63a7\u4ef6\u3001\u5361\u7247\u3001\u5bf9\u8bdd\u6846\u3001\u7f51\u683c\u5bb9\u5668\u57fa\u7c7b\uff09\u3002\n                 \u53ea\u4f9d\u8d56 common \u4e0e\u540c\u5c42\u7ec4\u4ef6\uff0c\u7ecf\u4fe1\u53f7 / \u56de\u8c03\u4e0e\u4e0a\u5c42\u89e3\u8026\uff0c\n                 \u81ea\u8eab\u4e0d\u5e7f\u64ad signalBus\u3001\u4e0d\u7ba1\u7406\u4e1a\u52a1\u8fdb\u7a0b\u751f\u547d\u5468\u671f\u3002\n- ``service``    \u6709\u72b6\u6001\u7684 Qt \u5e94\u7528\u670d\u52a1\u5c42\n                 QObject \u5b50\u7c7b\uff0c\u6301\u6709 QProcess / \u7ebf\u7a0b\u6c60\u7b49\u751f\u547d\u5468\u671f\uff0c\u7ecf signalBus\n                 \u4e0e view \u53cc\u5411\u6536\u53d1\u9886\u57df\u4e8b\u4ef6\uff08\u5982\u6279\u91cf\u89e3\u5bc6\u8c03\u5ea6\u3001\u5de5\u5177\u94fe\u68c0\u6d4b\uff09\u3002\n                 \u7eaf\u903b\u8f91 / \u65e0\u72b6\u6001\u8fdb\u7a0b\u5c01\u88c5\u7559\u7ed9 common\uff0c\u672c\u5c42\u53ea\u505a\u7f16\u6392\u4e0e\u4e8b\u4ef6\u6865\u63a5\u3002\n- ``view``       \u754c\u9762\u5c42\uff08\u4e3b\u7a97\u53e3\u4e0e\u5404\u9875\u9762\uff09\uff1a\u88c5\u914d components\u3001\u6301\u6709 service \u5b9e\u4f8b\u3001\n                 \u6865\u63a5\u4fe1\u53f7\u603b\u7ebf\uff0c\u53ea\u8d1f\u8d23\u5448\u73b0\u4e0e\u7528\u6237\u4ea4\u4e92\u7f16\u6392\u3002\n- ``resource``   \u9759\u6001\u8d44\u6e90\uff08\u56fe\u7247 / \u7ffb\u8bd1\u6587\u4ef6\u7ecf qrc \u7f16\u8bd1\u5185\u5d4c\uff0c\u8fd0\u884c\u65f6\u4ee5 ``:/`` \u8bbf\u95ee\uff09\u3002\n"
 
 import contextlib
 import io

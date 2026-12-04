@@ -1,5 +1,4 @@
-# coding: utf-8
-"""运行日志页面 —— 实时追加 service 广播的日志事件（按级别着色）。"""
+"\u8fd0\u884c\u65e5\u5fd7\u9875\u9762 \u2014\u2014 \u5b9e\u65f6\u8ffd\u52a0 service \u5e7f\u64ad\u7684\u65e5\u5fd7\u4e8b\u4ef6\uff08\u6309\u7ea7\u522b\u7740\u8272\uff09\u3002"
 
 import html
 
@@ -7,12 +6,12 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 from qfluentwidgets import (
     CardWidget,
+    FluentIcon,
     PlainTextEdit,
     StrongBodyLabel,
-    TransparentToolButton,
-    FluentIcon,
     ToolTipFilter,
     ToolTipPosition,
+    TransparentToolButton,
     isDarkTheme,
 )
 
@@ -52,7 +51,7 @@ _COLORS_DARK = {
 
 
 class LogInterface(Interface):
-    """运行日志页面（级别着色 + 一键清空，样式由 Fluent 主题接管）。"""
+    "\u8fd0\u884c\u65e5\u5fd7\u9875\u9762\uff08\u7ea7\u522b\u7740\u8272 + \u4e00\u952e\u6e05\u7a7a\uff0c\u6837\u5f0f\u7531 Fluent \u4e3b\u9898\u63a5\u7ba1\uff09\u3002"
 
     def __init__(self, parent=None):
         super().__init__("LogInterface", parent)
@@ -65,13 +64,13 @@ class LogInterface(Interface):
         # 标题行：标题居左、清空按钮居右
         self.headerLayout = QHBoxLayout()
         self.headerLayout.setSpacing(10)
-        self.titleLabel = StrongBodyLabel("运行日志", self.logCard)
+        self.titleLabel = StrongBodyLabel(self.tr("Run log"), self.logCard)
         self.btnClear = TransparentToolButton(FluentIcon.DELETE, self.logCard)
-        self.btnClear.setToolTip("<b>清空日志</b><br/>只清空本页显示，不影响日志文件")
-        self.btnClear.setToolTipDuration(-1)  # 鼠标移开才隐藏
-        self.btnClearTip = ToolTipFilter(
-            self.btnClear, showDelay=300, position=ToolTipPosition.TOP
+        self.btnClear.setToolTip(
+            self.tr("<b>Clear log</b><br/>Only clears this page; the log file is not affected")
         )
+        self.btnClear.setToolTipDuration(-1)  # 鼠标移开才隐藏
+        self.btnClearTip = ToolTipFilter(self.btnClear, showDelay=300, position=ToolTipPosition.TOP)
         self.btnClear.installEventFilter(self.btnClearTip)
         self.headerLayout.addWidget(self.titleLabel)
         self.headerLayout.addStretch(1)
@@ -95,7 +94,7 @@ class LogInterface(Interface):
         signalBus.log_emitted.connect(self._on_log)
 
     def _clear_logs(self):
-        """清空显示与待追加缓冲：避免清空后旧批次又被定时器补写回来。"""
+        "\u6e05\u7a7a\u663e\u793a\u4e0e\u5f85\u8ffd\u52a0\u7f13\u51b2\uff1a\u907f\u514d\u6e05\u7a7a\u540e\u65e7\u6279\u6b21\u53c8\u88ab\u5b9a\u65f6\u5668\u8865\u5199\u56de\u6765\u3002"
         self._logTimer.stop()
         self._pending_logs.clear()
         self.logText.clear()
@@ -112,14 +111,13 @@ class LogInterface(Interface):
         # <div> 包裹保证一次 appendHtml 仍生成独立文本块，setMaximumBlockCount
         # 的 2000 行上限继续有效（已用 QPlainTextEdit 实测）
         self._pending_logs.append(
-            f'<div><span style="color:{color};font-weight:600;">[{tag}]</span> '
-            f"{safe}</div>"
+            f'<div><span style="color:{color};font-weight:600;">[{tag}]</span> {safe}</div>'
         )
         if not self._logTimer.isActive():
             self._logTimer.start()
 
     def _flush_logs(self):
-        """批末一次性追加，并把光标滚动合并为一次。"""
+        "\u6279\u672b\u4e00\u6b21\u6027\u8ffd\u52a0\uff0c\u5e76\u628a\u5149\u6807\u6eda\u52a8\u5408\u5e76\u4e3a\u4e00\u6b21\u3002"
         if not self._pending_logs:
             return
         batch = "".join(self._pending_logs)

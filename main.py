@@ -1,5 +1,4 @@
-# coding: utf-8
-"""应用入口 —— 屏蔽 QFluentWidgets 推广输出后启动 GUI。"""
+"\u5e94\u7528\u5165\u53e3 \u2014\u2014 \u5c4f\u853d QFluentWidgets \u63a8\u5e7f\u8f93\u51fa\u540e\u542f\u52a8 GUI\u3002"
 
 import contextlib
 import io
@@ -13,41 +12,43 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import MessageBox
 
-from app.common.config import PROJECT_ROOT
-from app.common.i18n import apply_language
-from app.common.logger import logger
 from app.common.application import SingletonApplication
+from app.common.config import PROJECT_ROOT
+from app.common.i18n import install_language, translate_ui
+from app.common.logger import logger
 from app.view.main_window import MainWindow
 
 
 def main():
-    logger.info("=" * 60)
-    logger.info("音乐解锁工具 启动")
-    logger.info(f"Python {sys.version.split()[0]} | PySide6")
-    logger.info(f"项目根目录: {PROJECT_ROOT}")
     app = SingletonApplication(sys.argv, "unclock")
-    # 语言必须在任何控件创建前生效，之后新建的文案设置会自动走翻译过滤
-    apply_language()
+    # 语言必须在任何控件创建前装载，之后 self.tr() 直接命中翻译表
+    install_language()
+    logger.info("=" * 60)
+    logger.info(translate_ui("Music Unlock Tool started"))
+    logger.info(f"Python {sys.version.split()[0]} | PySide6")
+    logger.info(translate_ui("Project root: %1").replace("%1", str(PROJECT_ROOT)))
+    # 应用显示名按当前语言覆盖构造时的英文源文
+    app.setApplicationDisplayName(translate_ui("Music Unlock Tool"))
     # 单实例：已有实例在运行则提示并退出（不重复启动）
     if app.already_running:
-        logger.warning("检测到已有实例在运行，退出本次启动")
+        logger.warning(translate_ui("Another instance is already running; exiting"))
         # Fluent MessageBox 依赖父窗口尺寸铺满遮罩，此时主窗口尚未创建：
         # 用与主屏可用区域等大的透明无边框宿主充当父对象，点击确定后随进程退出
         host = QWidget()
-        host.setWindowTitle("音乐解锁工具")
+        host.setWindowTitle(translate_ui("Music Unlock Tool"))
         host.setWindowFlag(Qt.FramelessWindowHint)
         host.setAttribute(Qt.WA_TranslucentBackground)
         host.setGeometry(QApplication.primaryScreen().availableGeometry())
         host.show()
-        box = MessageBox("音乐解锁工具", "程序已经在运行中。", host)
-        box.yesButton.setText("确定")
+        box = MessageBox(
+            translate_ui("Music Unlock Tool"), translate_ui("The program is already running."), host
+        )
+        box.yesButton.setText(translate_ui("OK"))
         box.cancelButton.hide()
         box.exec()
         host.close()
         return
     window = MainWindow()
-    # 构造参数形式传入的文案（分组标题等）绕过 setText 拦截，建窗后再统一重翻译
-    apply_language()
     window.show()
     app.aboutToQuit.connect(window.on_exit)
     sys.exit(app.exec())

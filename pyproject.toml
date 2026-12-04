@@ -15,3 +15,40 @@ dependencies = [
 name = "tsinghua"
 url = "https://pypi.tuna.tsinghua.edu.cn/simple"
 default = true
+
+# 格式化统一用 ruff format（ruff format .）；不再适配 black
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+indent-width = 4
+exclude = [
+    ".venv",
+    "releases",
+    "tools",
+    "app/resource/resource_rc.py",
+    "*.pyi",
+]
+
+[tool.ruff.format]
+indent-style = "space"
+quote-style = "double"
+line-ending = "auto"
+skip-magic-trailing-comma = false
+docstring-code-format = false
+
+[tool.ruff.lint]
+select = [
+    "E4",  # pycodestyle：import 错误
+    "E7",  # pycodestyle：语句错误
+    "E9",  # pycodestyle：运行时错误
+    "F",   # Pyflakes：未使用导入 / 未定义名称
+    "I",   # isort：导入排序
+    "B",   # flake8-bugbear：常见陷阱
+    "UP",  # pyupgrade：过时语法
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]  # 包初始化中的重导出

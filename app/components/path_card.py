@@ -1,5 +1,4 @@
-# coding: utf-8
-"""主页目录快捷卡片 —— 点击打开系统文件管理器。"""
+"\u4e3b\u9875\u76ee\u5f55\u5feb\u6377\u5361\u7247 \u2014\u2014 \u70b9\u51fb\u6253\u5f00\u7cfb\u7edf\u6587\u4ef6\u7ba1\u7406\u5668\u3002"
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout
@@ -15,7 +14,7 @@ from qfluentwidgets import (
 
 
 class PathCard(CardWidget):
-    """主页目录快捷卡片（点击信号复用 CardWidget.clicked）。"""
+    "\u4e3b\u9875\u76ee\u5f55\u5feb\u6377\u5361\u7247\uff08\u70b9\u51fb\u4fe1\u53f7\u590d\u7528 CardWidget.clicked\uff09\u3002"
 
     def __init__(self, title: str, description: str, icon, parent=None):
         super().__init__(parent)
@@ -49,13 +48,11 @@ class PathCard(CardWidget):
         self.hLayout.addLayout(self.textLayout, 1)
         self.hLayout.addWidget(self.openIcon, 0, Qt.AlignVCenter)
 
-        self.setToolTip(f"<b>{title}</b><br/>点击在文件管理器中打开")
+        hint = self.tr("Click to open in File Explorer")
+        self.setToolTip(f"<b>{title}</b><br/>{hint}")
         self.setToolTipDuration(-1)  # 鼠标移开才隐藏
-        self.tipFilter = ToolTipFilter(
-            self, showDelay=300, position=ToolTipPosition.TOP
-        )
+        self.tipFilter = ToolTipFilter(self, showDelay=300, position=ToolTipPosition.TOP)
         self.installEventFilter(self.tipFilter)
 
     def set_path(self, path: str, fallback: str):
         self.pathLabel.setText(path or fallback)
-
